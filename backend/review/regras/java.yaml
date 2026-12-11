@@ -1,0 +1,89 @@
+rules:
+  - id: java-sql-montado
+    languages: [java]
+    severity: ERROR
+    message: Consulta SQL montada por concatenação.
+    patterns:
+      - pattern-either:
+          - pattern: (java.sql.Statement $S).executeQuery("..." + $X + ...)
+          - pattern: (java.sql.Statement $S).execute("..." + $X + ...)
+          - pattern: (java.sql.Statement $S).executeUpdate("..." + $X + ...)
+          - pattern: $S.executeQuery("..." + $X + ...)
+          - pattern: $S.executeUpdate("..." + $X + ...)
+          - pattern: $EM.createQuery("..." + $X + ...)
+          - pattern: $EM.createNativeQuery("..." + $X + ...)
+          - pattern: $T.queryForList("..." + $X + ...)
+          - pattern: $T.query("..." + $X + ..., ...)
+    metadata:
+      titulo: Consulta SQL montada por concatenação
+      categoria: 4
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se usar PreparedStatement com parâmetros ou consultas nomeadas do JPA.
+
+  - id: java-comando-shell
+    languages: [java]
+    severity: ERROR
+    message: Comando do sistema montado por concatenação.
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec("..." + $X)
+      - pattern: Runtime.getRuntime().exec($A + $B)
+      - pattern: new ProcessBuilder("sh", "-c", $X, ...)
+      - pattern: new ProcessBuilder("bash", "-c", $X, ...)
+      - pattern: new ProcessBuilder("cmd", "/c", $X, ...)
+    metadata:
+      titulo: Comando do sistema montado com dado variável
+      categoria: 4
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se passar o comando e os argumentos separados ao ProcessBuilder, sem shell, e validar o dado.
+
+  - id: java-desserializacao
+    languages: [java]
+    severity: ERROR
+    message: Desserialização nativa do Java.
+    pattern-either:
+      - pattern: (java.io.ObjectInputStream $O).readObject()
+      - pattern: new java.io.ObjectInputStream(...).readObject()
+      - pattern: new XMLDecoder(...).readObject()
+    metadata:
+      titulo: Desserialização nativa de dados externos
+      categoria: 4
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      owasp: "A08:2021 - Software and Data Integrity Failures"
+      confianca: media
+      correcao: Recomenda-se usar JSON com tipos definidos ou, se a desserialização nativa for inevitável, um filtro ObjectInputFilter com lista de classes permitidas.
+
+  - id: java-cors-curinga
+    languages: [java]
+    severity: WARNING
+    message: CORS liberado para qualquer origem.
+    pattern-either:
+      - pattern: '@CrossOrigin(origins = "*")'
+      - pattern: '@CrossOrigin("*")'
+      - pattern: $R.allowedOrigins("*")
+    metadata:
+      titulo: CORS liberado para qualquer origem
+      categoria: 6
+      cwe: "CWE-942: Permissive Cross-domain Policy"
+      owasp: "A05:2021 - Security Misconfiguration"
+      confianca: alta
+      correcao: Recomenda-se listar explicitamente as origens permitidas.
+
+  - id: java-hash-fraco
+    languages: [java]
+    severity: WARNING
+    message: Algoritmo de hash fraco (MD5 ou SHA-1).
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+      - pattern: MessageDigest.getInstance("SHA1")
+    metadata:
+      titulo: Uso de hash fraco (MD5 ou SHA-1)
+      categoria: 3
+      cwe: "CWE-328: Use of Weak Hash"
+      owasp: "A02:2021 - Cryptographic Failures"
+      confianca: media
+      correcao: Recomenda-se SHA-256 para integridade e bcrypt, scrypt ou Argon2 para senhas.

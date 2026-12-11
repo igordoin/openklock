@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Testes (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Conferir o JavaScript da interface
+        run: node --check frontend/app.js
+
+      - name: Rodar os testes
+        run: pytest -q
+
+      # O OpenKlock audita o próprio código. Achado confirmado de severidade alta, no
+      # código ou nas dependências, reprova a execução.
+      - name: Auditar o próprio repositório
+        env:
+          OPENKLOCK_AI_PROVIDER: rules
+        run: python -m backend.cli review . --fail-on high --confirmed-only
+
+      # O projeto dos testes tem falhas de propósito. A auditoria precisa encontrá-las
+      # (código de saída 2) sem IA e sem motor.
+      - name: Auditar o projeto vulnerável dos testes
+        env:
+          OPENKLOCK_AI_PROVIDER: rules
+        run: |
+          set +e
+          python -m backend.cli review tests/fixtures/app-vulneravel --fail-on critical \
+            --json findings.json --sarif openklock.sarif --md relatorio.md
+          codigo=$?
+          set -e
+          echo "código de saída: $codigo"
+          test "$codigo" = "2"
+          test -s findings.json && test -s openklock.sarif && test -s relatorio.md

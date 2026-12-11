@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+*.sqlite
+*.db
+scans/
+.DS_Store
+node_modules/
+
+# Pasta de trabalho: o que o usuário colocar aqui não vai para o repositório.
+workspace/*
+!workspace/LEIA-ME.txt
+
+# O projeto vulnerável dos testes traz um .env de propósito (é uma das falhas testadas).
+!tests/fixtures/app-vulneravel/.env
+
+# Saída do scripts/gravar_auditoria.py.
+auditoria.html

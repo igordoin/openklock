@@ -1,0 +1,13 @@
+Pasta de trabalho do OpenKlock.
+
+Coloque aqui (ou aponte para cá) as pastas dos projetos que deseja auditar pela opção
+"Pasta deste computador". Cada subpasta aparece na lista da interface.
+
+Com Docker, esta pasta é montada no contêiner somente para leitura. Para usar outra pasta
+da sua máquina, defina OPENKLOCK_CODE_DIR no arquivo .env, por exemplo:
+
+    OPENKLOCK_CODE_DIR=/home/voce/projetos
+
+Sem Docker, defina OPENKLOCK_WORKSPACE.
+
+O conteúdo desta pasta não é versionado.

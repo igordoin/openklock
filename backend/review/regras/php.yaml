@@ -1,0 +1,122 @@
+rules:
+  - id: php-sql-montado
+    languages: [php]
+    severity: ERROR
+    message: Consulta SQL montada com dado da requisição.
+    patterns:
+      - pattern-either:
+          - pattern: mysqli_query($C, "..." . $X)
+          - pattern: mysqli_query($C, "..." . $X . $Y)
+          - pattern: $DB->query("..." . $X)
+          - pattern: $DB->query("..." . $X . $Y)
+          - pattern: mysql_query("..." . $X)
+          - pattern: pg_query($C, "..." . $X)
+      - pattern-not: mysqli_query($C, "...")
+      - pattern-not: $DB->query("...")
+    metadata:
+      titulo: Consulta SQL montada com texto variável
+      categoria: 4
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se usar prepared statements (PDO::prepare ou mysqli_prepare) com parâmetros.
+
+  - id: php-comando-shell
+    languages: [php]
+    severity: ERROR
+    message: Comando do sistema com dado da requisição.
+    patterns:
+      - pattern-either:
+          - pattern: system(<... $_GET ...>, ...)
+          - pattern: system(<... $_POST ...>, ...)
+          - pattern: system(<... $_REQUEST ...>, ...)
+          - pattern: exec(<... $_GET ...>, ...)
+          - pattern: exec(<... $_POST ...>, ...)
+          - pattern: exec(<... $_REQUEST ...>, ...)
+          - pattern: shell_exec(<... $_GET ...>)
+          - pattern: shell_exec(<... $_POST ...>)
+          - pattern: passthru(<... $_GET ...>, ...)
+          - pattern: passthru(<... $_POST ...>, ...)
+    metadata:
+      titulo: Comando do sistema montado com dado da requisição
+      categoria: 4
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se evitar chamadas ao shell. Se forem inevitáveis, usar escapeshellarg e uma lista de valores permitidos.
+
+  - id: php-include-variavel
+    languages: [php]
+    severity: ERROR
+    message: Arquivo incluído a partir de dado da requisição.
+    pattern-either:
+      - pattern: include(<... $_GET ...>)
+      - pattern: include_once(<... $_GET ...>)
+      - pattern: require(<... $_GET ...>)
+      - pattern: require_once(<... $_GET ...>)
+      - pattern: include(<... $_REQUEST ...>)
+      - pattern: require(<... $_REQUEST ...>)
+    metadata:
+      titulo: Inclusão de arquivo controlada pela requisição
+      categoria: 4
+      cwe: "CWE-98: PHP Remote File Inclusion"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se mapear o parâmetro para uma lista fixa de arquivos permitidos.
+
+  - id: php-xss-echo
+    languages: [php]
+    severity: WARNING
+    message: Dado da requisição impresso na página sem escape.
+    patterns:
+      - pattern-either:
+          - pattern: echo <... $_GET ...>;
+          - pattern: echo <... $_POST ...>;
+          - pattern: echo <... $_REQUEST ...>;
+          - pattern: print(<... $_GET ...>);
+      - pattern-not: echo <... htmlspecialchars(...) ...>;
+      - pattern-not: echo <... htmlentities(...) ...>;
+      - pattern-not: echo <... intval(...) ...>;
+    metadata:
+      titulo: Dado da requisição exibido sem escape (XSS)
+      categoria: 5
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se escapar a saída com htmlspecialchars($valor, ENT_QUOTES, 'UTF-8').
+
+  - id: php-desserializacao
+    languages: [php]
+    severity: ERROR
+    message: unserialize com dado da requisição ou de cookie.
+    pattern-either:
+      - pattern: unserialize(<... $_GET ...>, ...)
+      - pattern: unserialize(<... $_POST ...>, ...)
+      - pattern: unserialize(<... $_COOKIE ...>, ...)
+      - pattern: unserialize(<... $_REQUEST ...>, ...)
+    metadata:
+      titulo: Desserialização de dado do usuário
+      categoria: 4
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      owasp: "A08:2021 - Software and Data Integrity Failures"
+      confianca: alta
+      correcao: Recomenda-se usar json_decode no lugar de unserialize.
+
+  - id: php-hash-fraco-senha
+    languages: [php]
+    severity: WARNING
+    message: Senha protegida com md5 ou sha1.
+    patterns:
+      - pattern-either:
+          - pattern: md5($X)
+          - pattern: sha1($X)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*(senha|password|passwd|pwd).*
+    metadata:
+      titulo: Senha protegida com hash fraco
+      categoria: 3
+      cwe: "CWE-916: Use of Password Hash With Insufficient Computational Effort"
+      owasp: "A02:2021 - Cryptographic Failures"
+      confianca: alta
+      correcao: Recomenda-se usar password_hash e password_verify.

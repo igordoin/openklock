@@ -1,0 +1,62 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": ".",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {"Successes": 20, "Failures": 3},
+      "Misconfigurations": [
+        {
+          "Type": "Dockerfile Security Check", "ID": "DS002", "AVDID": "AVD-DS-0002",
+          "Title": "Image user should not be 'root'",
+          "Description": "Running containers with 'root' user can lead to a container escape situation.",
+          "Message": "Specify at least 1 USER command in Dockerfile with non-root user as argument",
+          "Resolution": "Add 'USER <non root user name>' line to the Dockerfile",
+          "Severity": "HIGH", "Status": "FAIL",
+          "CauseMetadata": {"Provider": "Dockerfile", "Service": "general"}
+        },
+        {
+          "Type": "Dockerfile Security Check", "ID": "DS001", "AVDID": "AVD-DS-0001",
+          "Title": "':latest' tag used",
+          "Message": "Specify a tag in the 'FROM' statement for image 'node'",
+          "Resolution": "Add a tag to the image in the 'FROM' statement",
+          "Severity": "MEDIUM", "Status": "FAIL",
+          "CauseMetadata": {"StartLine": 1, "EndLine": 1}
+        },
+        {
+          "Type": "Dockerfile Security Check", "ID": "DS026", "AVDID": "AVD-DS-0026",
+          "Title": "No HEALTHCHECK defined", "Severity": "LOW", "Status": "FAIL",
+          "CauseMetadata": {}
+        }
+      ]
+    },
+    {
+      "Target": "infra/main.tf",
+      "Class": "config",
+      "Type": "terraform",
+      "Misconfigurations": [
+        {
+          "Type": "Terraform Security Check", "ID": "AVD-AWS-0107", "AVDID": "AVD-AWS-0107",
+          "Title": "An ingress security group rule allows traffic from /0.",
+          "Message": "Security group rule allows ingress from public internet.",
+          "Resolution": "Set a more restrictive cidr range",
+          "Severity": "CRITICAL", "Status": "FAIL",
+          "CauseMetadata": {"StartLine": 12, "EndLine": 12}
+        },
+        {
+          "Type": "Terraform Security Check", "ID": "AVD-AWS-0086", "Title": "x",
+          "Severity": "HIGH", "Status": "PASS", "CauseMetadata": {"StartLine": 3}
+        }
+      ]
+    },
+    {
+      "Target": "tests/fixtures/Dockerfile",
+      "Misconfigurations": [
+        {"ID": "DS002", "Title": "root", "Severity": "HIGH", "Status": "FAIL"}
+      ]
+    }
+  ]
+}

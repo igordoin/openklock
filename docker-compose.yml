@@ -1,0 +1,55 @@
+# OpenKlock com Docker.
+#
+#   docker compose pull && docker compose up -d   baixa a imagem pronta e sobe em http://localhost:8000
+#   docker compose up -d --build                  constrói a imagem a partir deste código
+#   docker compose logs -f                        acompanha
+#   docker compose down                           para (o histórico fica no volume openklock-data)
+#
+# Tudo é opcional. Para mudar algo, crie um arquivo .env ao lado deste (veja .env.example).
+
+services:
+  openklock:
+    # Imagem pronta, publicada a cada versão. Sem ela (ou com --build), a imagem é
+    # construída a partir deste código.
+    image: ${OPENKLOCK_IMAGE:-ghcr.io/igordoin/openklock:latest}
+    build: .
+    container_name: openklock
+    # Publicado só na própria máquina. Para acessar de outro computador, troque 127.0.0.1
+    # pelo IP desejado e defina OPENKLOCK_AUTH_TOKEN e OPENKLOCK_ALLOWED_HOSTS.
+    ports:
+      - "127.0.0.1:${OPENKLOCK_PORT:-8000}:8000"
+    environment:
+      # IA (opcional). Também dá para conectar pela interface, sem gravar a chave em arquivo.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OLLAMA_HOST: ${OLLAMA_HOST:-}
+      OPENKLOCK_AI_PROVIDER: ${OPENKLOCK_AI_PROVIDER:-auto}
+      OPENKLOCK_AI_MODEL: ${OPENKLOCK_AI_MODEL:-}
+      OPENKLOCK_AI_TIMEOUT: ${OPENKLOCK_AI_TIMEOUT:-180}
+      # Acesso
+      OPENKLOCK_AUTH_TOKEN: ${OPENKLOCK_AUTH_TOKEN:-}
+      OPENKLOCK_ALLOWED_HOSTS: ${OPENKLOCK_ALLOWED_HOSTS:-}
+      # Auditoria de código
+      OPENKLOCK_REPORT_COMPANY: ${OPENKLOCK_REPORT_COMPANY:-}
+      OPENKLOCK_REVIEW_MAX_FILES: ${OPENKLOCK_REVIEW_MAX_FILES:-}
+      OPENKLOCK_REVIEW_MAX_CHARS: ${OPENKLOCK_REVIEW_MAX_CHARS:-24000}
+      OPENKLOCK_REVIEW_CONCURRENCY: ${OPENKLOCK_REVIEW_CONCURRENCY:-4}
+      OPENKLOCK_REVIEW_DEV_DEPS: ${OPENKLOCK_REVIEW_DEV_DEPS:-0}
+      OPENKLOCK_UPLOAD_MAX_MB: ${OPENKLOCK_UPLOAD_MAX_MB:-100}
+      OPENKLOCK_MAX_RUNS: ${OPENKLOCK_MAX_RUNS:-2}
+      # 1 = permite clonar de servidores Git em rede interna
+      OPENKLOCK_ALLOW_PRIVATE: ${OPENKLOCK_ALLOW_PRIVATE:-0}
+    volumes:
+      - openklock-data:/data
+      # Pasta com os projetos a auditar pela opção "Pasta deste computador".
+      # Montada somente para leitura: o OpenKlock não altera o seu código.
+      - ${OPENKLOCK_CODE_DIR:-./workspace}:/workspace:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # para usar um Ollama rodando na máquina
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  openklock-data:

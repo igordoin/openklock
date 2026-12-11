@@ -1,0 +1,397 @@
+<p align="center">
+  <img src="docs/img/banner.png" alt="OpenKlock: encontre as falhas de segurança antes de publicar" width="100%">
+</p>
+
+<p align="center">
+  <b>Auditoria de segurança do código do seu projeto.</b><br>
+  Gratuita, de código aberto, roda no seu computador e explica cada falha em português.
+</p>
+
+<p align="center">
+  <a href="https://github.com/igordoin/openklock/actions/workflows/ci.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/igordoin/openklock/actions/workflows/docker.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/docker.yml/badge.svg" alt="Docker"></a>
+  <a href="https://github.com/igordoin/openklock/releases"><img src="https://img.shields.io/github/v/release/igordoin/openklock?style=flat-square&color=bf4f3a&label=vers%C3%A3o" alt="Versão"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-1c2029?style=flat-square" alt="Licença MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#instalar">Instalar</a> ·
+  <a href="#como-usar">Como usar</a> ·
+  <a href="#corrigir-com-ia">Corrigir com IA</a> ·
+  <a href="#o-que-é-verificado">O que é verificado</a> ·
+  <a href="#relatório">Relatório</a> ·
+  <a href="#privacidade-e-segurança">Privacidade</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/img/demo.gif" alt="Auditoria real do OWASP Juice Shop: envio do código, etapas ao vivo, painel, achado e relatório" width="100%">
+</p>
+
+Você envia o código, o OpenKlock aponta as falhas de segurança com arquivo e linha, explica
+cada uma em português simples e entrega um relatório pronto para orientar a correção.
+
+Foi pensado para quem não é da área de segurança, incluindo quem cria aplicações com
+assistentes de IA, como Lovable, Cursor, v0, Bolt e Replit.
+
+|  |  |
+| --- | --- |
+| **14 categorias de falha** | 75 verificações calibradas para aplicações web, 36 regras de análise semântica para oito linguagens, configuração de Docker, Terraform e Kubernetes, senhas e chaves esquecidas e bibliotecas com vulnerabilidade conhecida |
+| **Cada falha explicada** | Trecho do código, impacto, o que fazer e uma explicação para quem está começando |
+| **Prompt de correção** | Um clique copia o pedido pronto para o Lovable, Cursor, v0, Bolt, Claude ou ChatGPT corrigir a falha |
+| **Comparação entre auditorias** | Mostra o que foi corrigido, o que é novo e o que continua desde a última vez |
+| **Relatório profissional** | PDF, Word, HTML, Markdown, SARIF, CSV e findings.json |
+| **IA opcional** | Funciona sem IA e sem custo. Com a sua chave, cada indício é confirmado pela leitura do código |
+| **Seu código fica com você** | Roda na sua máquina, com a porta aberta só para ela, e o código é apagado ao fim da auditoria |
+
+## Instalar
+
+São três passos. Você só precisa do Docker.
+
+**1. Instale o Docker Desktop**, se ainda não tiver: [docker.com/get-started](https://www.docker.com/get-started/).
+Abra o programa e espere ele indicar que está rodando.
+
+**2. Rode um comando** no terminal (no Windows, no PowerShell):
+
+```bash
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data ghcr.io/igordoin/openklock
+```
+
+**3. Abra [http://localhost:8000](http://localhost:8000)** no navegador.
+
+Pronto. A imagem já vem com tudo o que a auditoria usa: motor de revisão, busca de segredos
+e geração de PDF.
+
+<details>
+<summary><b>Parar, iniciar de novo e atualizar</b></summary>
+
+```bash
+docker stop openklock          # parar (o histórico fica guardado)
+docker start openklock         # iniciar de novo
+
+# atualizar para a versão mais nova
+docker pull ghcr.io/igordoin/openklock
+docker rm -f openklock
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data ghcr.io/igordoin/openklock
+```
+
+</details>
+
+<details>
+<summary><b>Auditar uma pasta do seu computador</b></summary>
+
+Pela tela, o jeito mais simples é enviar o projeto em .zip. Para que o OpenKlock enxergue
+uma pasta diretamente, monte a pasta onde ficam os seus projetos ao criar o contêiner. Ela é
+montada somente para leitura: o OpenKlock não altera o seu código.
+
+```bash
+# macOS e Linux, a partir da pasta onde ficam os projetos
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data \
+  -v "$PWD:/workspace:ro" ghcr.io/igordoin/openklock
+
+# Windows (PowerShell)
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data `
+  -v "${PWD}:/workspace:ro" ghcr.io/igordoin/openklock
+```
+
+Depois, na tela de nova auditoria, escolha **Pasta deste computador**.
+
+</details>
+
+<details>
+<summary><b>Instalar a partir do repositório (com scripts prontos)</b></summary>
+
+Com Git e Docker instalados:
+
+```bash
+git clone https://github.com/igordoin/openklock.git
+cd openklock
+./iniciar.sh
+```
+
+No Windows, o último comando é `iniciar.bat`. No macOS, também dá para clicar duas vezes
+no arquivo `iniciar.command` pelo Finder.
+
+O script baixa a imagem pronta, sobe o OpenKlock e abre o navegador. A pasta `workspace/`
+do repositório fica disponível como **Pasta deste computador**. Para atualizar, rode
+`git pull` e o script de novo. Para construir a imagem a partir do código, use
+`OPENKLOCK_BUILD=1 ./iniciar.sh`.
+
+</details>
+
+<details>
+<summary><b>Sem Docker (Python 3.11 ou superior)</b></summary>
+
+```bash
+git clone https://github.com/igordoin/openklock.git
+cd openklock
+pip install -r requirements.txt
+python -m backend
+```
+
+A auditoria já funciona sem instalar mais nada. O motor open-code-review, o gitleaks e a
+geração de PDF (pelo Chrome ou Chromium) entram quando estão instalados na máquina.
+
+</details>
+
+## Como usar
+
+<img src="docs/img/inicio.png" alt="Tela de nova auditoria: enviar o arquivo .zip, link do GitHub ou pasta, e iniciar" width="100%">
+
+1. **Envie o código.** Arraste o arquivo .zip do projeto para a tela (até 100 MB), cole o
+   link do repositório (GitHub, GitLab ou Bitbucket) ou escolha uma pasta do computador.
+   No GitHub, o .zip sai pelo botão **Code**, opção **Download ZIP**.
+2. **Confirme e inicie.** Marque que o código é seu ou que você tem autorização e clique em
+   **Iniciar auditoria**. As etapas aparecem ao vivo.
+3. **Veja o resultado.** O painel mostra o nível de risco, o que corrigir primeiro e cada
+   falha explicada. O relatório sai com um clique em **Baixar o relatório**.
+
+Sem IA, a auditoria do OWASP Juice Shop, com cerca de 1.200 arquivos, termina em cerca de
+10 segundos. As imagens desta página são dessa auditoria, feita sem IA sobre o código
+publicado do projeto, uma aplicação vulnerável de propósito mantida pela OWASP para
+treinamento.
+
+<details>
+<summary><b>Deixar pastas de fora da auditoria</b></summary>
+
+Pastas de teste (`tests/`, `__tests__/`, `e2e/`, `fixtures/`, arquivos `.test.` e `.spec.`)
+já recebem tratamento próprio: só segredos confirmados geram achado nelas. Para outras
+pastas que não fazem parte da aplicação, como material de treinamento, exemplos ou código
+de terceiros copiado para o repositório, crie um arquivo `.openklockignore` na raiz do
+projeto, no mesmo formato do `.gitignore`:
+
+```gitignore
+# trechos vulneráveis de propósito, usados em exercícios
+data/static/codefixes/
+# código de terceiros copiado para o repositório
+vendor/
+```
+
+O relatório informa, nas limitações, quantos itens ficaram de fora e quais são.
+
+</details>
+
+### Painel de resultados
+
+Cada auditoria abre um painel com duas leituras do mesmo resultado.
+
+**Visão executiva**, para gestão e para quem não é da área: nível de risco em linguagem
+simples, falhas por gravidade, esforço estimado de correção, quanto já está confirmado e o
+que corrigir primeiro. O nível de risco considera só o que foi confirmado.
+
+<img src="docs/img/painel-executivo.png" alt="Visão executiva: nível de risco, falhas por gravidade, esforço de correção e o que corrigir primeiro" width="100%">
+
+**Visão técnica**, para quem corrige: achados por categoria, distribuição do CVSS, OWASP
+Top 10, CWE mais frequentes e arquivos com mais achados. Clicar em qualquer barra abre os
+achados filtrados.
+
+<img src="docs/img/painel-tecnico.png" alt="Visão técnica: categorias, CVSS, OWASP Top 10, CWE e arquivos" width="100%">
+
+Cada achado traz arquivo e linha, o trecho do código, severidade, CVSS 3.1, CWE, OWASP,
+impacto, recomendação e uma explicação para quem está começando. O que ainda é indício
+aparece marcado como provável, separado do que foi confirmado.
+
+<img src="docs/img/achado.png" alt="Achado aberto: aviso de indício, classificação, trecho vulnerável, impacto e recomendação" width="100%">
+
+## Corrigir com IA
+
+Cada falha tem o botão **Copiar prompt de correção**. Ele monta o pedido com o arquivo, a
+linha, o trecho do código, o problema e o que mudar, e acrescenta as regras para a
+ferramenta de IA não estragar o resto da aplicação. É só colar no Lovable, Cursor, v0,
+Bolt, Claude ou ChatGPT. Senhas e chaves encontradas nunca entram no texto.
+
+<img src="docs/img/prompt.png" alt="Botão Copiar prompt de correção e o texto do prompt montado para a falha" width="100%">
+
+Na lista de achados, um prompt único leva todas as falhas filtradas, em ordem de
+prioridade. Um jeito prático de usar: filtrar **No código** e **Só confirmados**, copiar e
+colar na ferramenta que criou o projeto.
+
+### Auditar de novo depois de corrigir
+
+Quando o mesmo projeto é auditado outra vez, o painel compara com a auditoria anterior:
+quantas falhas foram corrigidas, quantas são novas e quantas continuam. O filtro **Novas**
+mostra só o que apareceu desde a última vez, e o sumário do relatório registra a evolução.
+
+<img src="docs/img/comparacao.png" alt="Comparação com a auditoria anterior: corrigidas, novas e que continuam" width="100%">
+
+## Conectar a IA
+
+A IA é opcional, e a chave é sempre a sua. Na aba **Configurações**, escolha o provedor,
+cole a chave e clique em **Testar e conectar**. A chave fica só na memória do processo: não
+é gravada em disco, não aparece em log e some ao reiniciar.
+
+| Provedor | O que informar | Observação |
+| --- | --- | --- |
+| Anthropic (Claude) | Chave criada em console.anthropic.com | A tela escolhe o modelo e permite trocar |
+| OpenAI ou compatível | Chave e, para outros serviços, o endereço base | Serve para OpenRouter, Groq, Gemini, DeepSeek e outros |
+| Ollama | Nada | Modelo local e gratuito. O código não sai da máquina |
+
+<details>
+<summary><b>O que muda com a IA conectada</b></summary>
+
+| | Sem IA | Com IA |
+| --- | --- | --- |
+| Busca por padrões nas 14 categorias | sim | sim |
+| Varredura de segredos e análise de dependências | sim | sim |
+| Leitura do código, arquivo a arquivo | não | sim |
+| Indícios da busca por padrões | marcados como "a revisar" | confirmados ou descartados |
+| Motor open-code-review | não | sim, quando instalado |
+| Análise entre arquivos e cadeia de ataque | não | sim, nas profundidades completa e profunda |
+| Custo | nenhum | tokens do seu provedor |
+
+Para deixar a chave configurada, crie um arquivo `.env` a partir do
+[.env.example](.env.example) e preencha `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY`. Com o
+`docker run`, passe o arquivo com `--env-file .env`.
+
+</details>
+
+## O que é verificado
+
+| | Categoria | Exemplos do que é procurado |
+| --- | --- | --- |
+| 1 | Segredos e credenciais expostos | Chaves e tokens no código, `.env` no repositório, `service_role` em arquivo que chega ao navegador |
+| 2 | BaaS mal configurado | Supabase sem RLS, política `using (true)`, bucket público, regras abertas no Firebase |
+| 3 | Autenticação e autorização | Controle de acesso só no front, rota de API sem sessão, IDOR, JWT sem verificação de assinatura |
+| 4 | Injeção | SQL montado por concatenação, comando de sistema com dado externo, path traversal, SSTI |
+| 5 | XSS | `dangerouslySetInnerHTML`, `innerHTML`, `v-html`, Markdown do usuário renderizado sem sanitização |
+| 6 | CORS, CSRF e cabeçalhos | Origem curinga com credenciais, mutação por cookie sem proteção, CSP e HSTS ausentes |
+| 7 | SSRF e open redirect | Requisição do servidor para URL do usuário, redirecionamento controlado por parâmetro |
+| 8 | Upload e arquivos | Upload sem validação de tipo e tamanho, nome do arquivo usado no caminho |
+| 9 | Exposição de dados e erros | Stack trace na resposta, endpoint de depuração, log de segredo, resposta com campos demais |
+| 10 | Dependências | Pacote com vulnerabilidade publicada, projeto sem lockfile, script de instalação suspeito |
+| 11 | Segurança das features de IA | Chave de LLM no navegador, prompt de sistema exposto, prompt injection, saída do modelo sem validação |
+| 12 | Rate limiting e abuso | Login, cadastro e chamadas pagas sem limite de requisições |
+| 13 | Lógica de negócio | Preço aceito do cliente, mass assignment, cupom sem limite |
+| 14 | Build e deploy | Segredo em variável com prefixo público, source maps em produção, modo debug ligado |
+
+### Ferramentas usadas
+
+Tudo roda na sua máquina. A imagem Docker já traz todas; sem Docker, o que não estiver
+instalado é pulado e aparece nas limitações do relatório.
+
+| Ferramenta | O que faz | Licença |
+| --- | --- | --- |
+| Catálogo do OpenKlock | 75 verificações nas 14 categorias, calibradas para aplicações criadas com IA | MIT |
+| [Opengrep](https://github.com/opengrep/opengrep) | Análise semântica com 36 regras próprias do OpenKlock para Python, JavaScript, TypeScript, PHP, Java, Go, C# e Ruby | LGPL 2.1 |
+| [Trivy](https://github.com/aquasecurity/trivy) | Configuração insegura em Dockerfile, Terraform, Kubernetes, Helm e CloudFormation | Apache 2.0 |
+| [gitleaks](https://github.com/gitleaks/gitleaks) | Centenas de formatos de senha e chave, inclusive no histórico do git | MIT |
+| Base [OSV](https://osv.dev), CISA KEV e EPSS | Vulnerabilidades das bibliotecas, consultadas ao vivo em cada auditoria, com destaque para as exploradas ativamente | dados públicos |
+| [open-code-review](https://github.com/alibaba/open-code-review) | Revisão automatizada linha a linha, com a IA conectada | Apache 2.0 |
+
+As vulnerabilidades de bibliotecas não vêm de uma lista gravada na ferramenta: a cada
+auditoria, as versões do projeto são consultadas direto na base OSV, que reúne os avisos do
+GitHub, do PyPI, do Go, do RustSec e de outras fontes, com atualização contínua. Assim, uma
+falha publicada hoje já aparece na auditoria de hoje.
+
+A metodologia completa, com as fases e onde cada parte está no código, está em
+[docs/metodologia.md](docs/metodologia.md).
+
+## Relatório
+
+<img src="docs/img/relatorio.png" alt="Relatório em PDF: capa, sumário executivo e uma vulnerabilidade" width="100%">
+
+| Formato | Para quê |
+| --- | --- |
+| PDF | Pronto para enviar, com capa, cabeçalho e páginas numeradas |
+| DOCX | Editável no Word e no Google Docs |
+| HTML | Documento completo com gráficos, abre no navegador e funciona no celular |
+| Markdown | Para colar em issue, wiki ou pull request |
+| SARIF | Para o GitHub code scanning e pipelines de CI |
+| CSV | Para abrir em planilha |
+| findings.json | Dados estruturados, na estrutura de um relatório de teste de intrusão |
+
+Todos seguem a mesma ordem: sumário executivo, escopo e metodologia, superfície mapeada,
+resumo das vulnerabilidades, cadeia de ataque, evidências e recomendações, testes sem
+exploração confirmada, plano de remediação priorizado e conclusão. Para que a sua empresa
+apareça na capa como responsável pela avaliação, defina `OPENKLOCK_REPORT_COMPANY`.
+
+## Linha de comando e CI
+
+A mesma auditoria roda sem a interface, com código de saída próprio para bloquear um
+pipeline (0 sem achados a partir do limite, 2 com achados, 1 em caso de erro).
+
+```bash
+# auditar a pasta atual e falhar se houver achado alto ou crítico
+python -m backend.cli review . --fail-on high --sarif openklock.sarif
+
+# só o que mudou em relação a main
+python -m backend.cli review . --base main --confirmed-only
+```
+
+O passo a passo para GitHub Actions, com envio do SARIF para o code scanning, está em
+[docs/ci.md](docs/ci.md). Todas as variáveis de configuração estão descritas no
+[.env.example](.env.example).
+
+## Privacidade e segurança
+
+**O que sai da sua máquina**
+
+- Sem IA, o código não sai. A análise de dependências envia somente nomes e versões de
+  pacotes à base pública OSV, e os CVE encontrados são consultados nas bases EPSS e CISA KEV.
+  O Opengrep e o Trivy rodam na máquina, sem baixar regras nem enviar nada.
+- Com IA, os arquivos selecionados vão ao provedor que você escolheu. Chaves e tokens
+  encontrados no código são censurados antes do envio.
+- Com Ollama, nada é enviado para fora.
+
+**Como a ferramenta se protege**
+
+- Atende somente na própria máquina. A porta é publicada em `127.0.0.1`.
+- O conteúdo dos arquivos é tratado como dado: instruções escritas no código auditado não
+  mudam o comportamento da análise.
+- O clone aceita apenas https, sem hooks, sem links simbólicos e sem acesso a endereços
+  internos. O arquivo .zip é extraído com proteção contra caminhos fora da pasta e bombas
+  de compressão.
+- A interface recusa requisições de outros sites e não carrega nenhum recurso externo.
+- O código enviado é apagado ao fim da auditoria, e o contêiner roda sem privilégios.
+
+Para relatar uma falha no próprio OpenKlock, veja [SECURITY.md](SECURITY.md).
+
+<details>
+<summary><b>Limites conhecidos</b></summary>
+
+- Sem IA, parte do resultado é indício. A busca por padrões tem falso positivo, e por isso
+  o painel e o relatório separam o que foi confirmado do que precisa de revisão.
+- A auditoria lê código, não executa a aplicação nem testa o sistema no ar. Falhas que só
+  aparecem em execução ficam para um teste de intrusão.
+- A IA lê um número limitado de arquivos por execução (15, 40 ou 120, conforme a
+  profundidade). Os demais passam só pela busca por padrões.
+- A análise de dependências precisa de acesso à internet.
+- É uma análise pontual: alterações feitas depois só são verificadas numa nova auditoria.
+- Uma ferramenta automatizada reduz o risco e organiza a correção, mas não substitui um
+  teste de intrusão conduzido por especialistas.
+
+</details>
+
+## Uso responsável
+
+O OpenKlock existe para encontrar e corrigir falhas em código próprio, ou de quem autorizou
+a avaliação. Ele apenas lê o código: não executa o projeto, não altera arquivos e não faz
+requisições a sistemas no ar. Toda auditoria exige a confirmação de autorização, que fica
+registrada no relatório.
+
+## Contribuir
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Os testes não usam rede nem chave de IA. O guia está em [CONTRIBUTING.md](CONTRIBUTING.md),
+e as mudanças de cada versão, em [CHANGELOG.md](CHANGELOG.md).
+
+## Autoria
+
+Criado e mantido por **Igor Doin**, pesquisador de cibersegurança e autor de livros sobre
+cibersegurança e inteligência artificial.
+[GitHub](https://github.com/igordoin) · igordoin@gmail.com
+
+Se o OpenKlock ajudou você a encontrar uma falha antes de publicar, uma estrela no
+repositório ajuda outras pessoas a encontrá-lo.
+
+## Licença
+
+Código aberto sob a licença [MIT](LICENSE). As ferramentas externas são executadas como
+programas separados e mantêm as próprias licenças: Opengrep (LGPL 2.1), Trivy (Apache 2.0),
+gitleaks (MIT) e open-code-review (Apache 2.0). A imagem Docker as inclui sem modificação, e
+o código de cada uma está no repositório oficial indicado em [Ferramentas usadas](#ferramentas-usadas).
+As fontes Archivo e JetBrains Mono são distribuídas sob a SIL Open Font License.

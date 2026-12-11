@@ -1,0 +1,144 @@
+rules:
+  - id: js-comando-shell
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Comando do sistema montado com dado variável.
+    patterns:
+      - pattern-either:
+          - pattern: $CP.exec(`...${$X}...`, ...)
+          - pattern: $CP.exec("..." + $X, ...)
+          - pattern: $CP.execSync(`...${$X}...`, ...)
+          - pattern: $CP.execSync("..." + $X, ...)
+          - pattern: exec(`...${$X}...`, ...)
+          - pattern: execSync(`...${$X}...`, ...)
+          - pattern: exec("..." + $X, ...)
+          - pattern: execSync("..." + $X, ...)
+    metadata:
+      titulo: Comando do sistema montado com dado variável
+      categoria: 4
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se usar execFile ou spawn com a lista de argumentos separada, sem shell, e validar o dado contra uma lista de valores permitidos.
+
+  - id: js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval ou new Function com conteúdo variável.
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(..., $X)
+          - pattern: setTimeout($X, ...)
+      - pattern-not: eval("...")
+      - pattern-not: new Function(..., "...")
+      - pattern-not: setTimeout(function (...) {...}, ...)
+      - pattern-not: setTimeout((...) => {...}, ...)
+      - pattern-not: setTimeout((...) => $Y, ...)
+      - pattern-not: setTimeout($F, ...)
+    metadata:
+      titulo: Execução de código com eval
+      categoria: 4
+      cwe: "CWE-95: Eval Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se remover eval e new Function. Para ler dados, usar JSON.parse.
+
+  - id: js-redirect-aberto
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Redirecionamento para endereço vindo da requisição.
+    pattern-either:
+      - pattern: $RES.redirect($REQ.query.$P)
+      - pattern: $RES.redirect($REQ.body.$P)
+      - pattern: $RES.redirect($REQ.params.$P)
+      - pattern: $RES.redirect(..., $REQ.query.$P)
+    metadata:
+      titulo: Redirecionamento controlado pela requisição
+      categoria: 7
+      cwe: "CWE-601: Open Redirect"
+      owasp: "A01:2021 - Broken Access Control"
+      confianca: alta
+      correcao: Recomenda-se aceitar só caminhos internos ou destinos de uma lista de permitidos.
+
+  - id: js-jwt-sem-verificacao
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: JWT aceito sem verificação de assinatura.
+    pattern-either:
+      - pattern: '$JWT.verify($T, $K, {..., algorithms: [..., "none", ...], ...}, ...)'
+      - pattern: '$JWT.verify($T, $K, {..., ignoreExpiration: true, ...}, ...)'
+    metadata:
+      titulo: JWT aceito sem verificação completa
+      categoria: 3
+      cwe: "CWE-347: Improper Verification of Cryptographic Signature"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+      confianca: alta
+      correcao: Recomenda-se verificar a assinatura e a expiração, aceitando só o algoritmo usado na emissão.
+
+  - id: js-cookie-sem-protecao
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Cookie de sessão sem a proteção httpOnly ou secure.
+    pattern-either:
+      - pattern: '$RES.cookie($N, $V, {..., httpOnly: false, ...})'
+      - pattern: '$RES.cookie($N, $V, {..., secure: false, ...})'
+      - pattern: '$S({..., cookie: {..., httpOnly: false, ...}, ...})'
+      - pattern: '$S({..., cookie: {..., secure: false, ...}, ...})'
+    metadata:
+      titulo: Cookie sem as proteções httpOnly ou secure
+      categoria: 6
+      cwe: "CWE-1004: Sensitive Cookie Without HttpOnly Flag"
+      owasp: "A05:2021 - Security Misconfiguration"
+      confianca: alta
+      correcao: Recomenda-se definir httpOnly, secure e sameSite nos cookies de sessão.
+
+  - id: js-tls-desligado
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Verificação do certificado TLS desligada.
+    pattern-either:
+      - pattern: '{..., rejectUnauthorized: false, ...}'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+    metadata:
+      titulo: Verificação de certificado TLS desligada
+      categoria: 9
+      cwe: "CWE-295: Improper Certificate Validation"
+      owasp: "A02:2021 - Cryptographic Failures"
+      confianca: alta
+      correcao: Recomenda-se manter a verificação de certificado ligada.
+
+  - id: js-nosql-where
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Consulta MongoDB com $where montado a partir de texto variável.
+    patterns:
+      - pattern: '{$where: $W}'
+      - pattern-not: '{$where: "..."}'
+      - pattern-not: '{$where: function (...) {...}}'
+    metadata:
+      titulo: Consulta NoSQL com $where montado a partir de texto
+      categoria: 4
+      cwe: "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se não usar $where e montar o filtro com operadores do MongoDB sobre valores validados.
+
+  - id: js-hash-fraco-senha
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Hash MD5 ou SHA-1 aplicado a senha.
+    patterns:
+      - pattern-either:
+          - pattern: $C.createHash("md5").update($X)
+          - pattern: $C.createHash("sha1").update($X)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*(senha|password|passwd|pwd).*
+    metadata:
+      titulo: Senha protegida com hash fraco
+      categoria: 3
+      cwe: "CWE-916: Use of Password Hash With Insufficient Computational Effort"
+      owasp: "A02:2021 - Cryptographic Failures"
+      confianca: alta
+      correcao: Recomenda-se usar bcrypt, scrypt ou Argon2 para guardar senhas.

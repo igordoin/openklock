@@ -1,0 +1,116 @@
+# Mudanças
+
+O que mudou em cada versão do OpenKlock.
+
+## 1.1.0
+
+### Instalação
+
+- Imagem pronta no GitHub Container Registry (`ghcr.io/igordoin/openklock`): a instalação
+  passa a ser um comando, sem clonar e sem construir. O `iniciar.sh`, o `iniciar.bat` e o
+  `docker compose` baixam a imagem pronta e só constroem localmente quando ela não está
+  disponível ou com `OPENKLOCK_BUILD=1`.
+- `iniciar.command`: no macOS, basta clicar duas vezes no arquivo para subir o OpenKlock.
+
+### Auditoria
+
+- **Prompt de correção.** Cada falha ganha o botão "Copiar prompt de correção", com o
+  arquivo, a linha, o trecho, o problema e o que mudar, pronto para colar no Lovable,
+  Cursor, v0, Bolt, Claude ou ChatGPT. A lista de achados tem um prompt único para
+  corrigir as falhas filtradas, em ordem de prioridade.
+- **Comparação com a auditoria anterior** do mesmo projeto: quantas falhas foram
+  corrigidas, quantas são novas e quantas continuam, no painel, no filtro "Novas" e no
+  sumário do relatório.
+- **Opengrep** com um pacote de 36 regras próprias para Python, JavaScript, TypeScript,
+  PHP, Java, Go, C# e Ruby (etapa "Análise semântica do código").
+- **Trivy** para configuração de Dockerfile, Terraform, Kubernetes, Helm e CloudFormation
+  (etapa "Configuração de infraestrutura").
+- A imagem Docker passa a trazer o Opengrep e o Trivy.
+
+### Interface
+
+- O nível de risco considera só o que foi confirmado. Indícios da busca por padrões não
+  disparam mais "Risco crítico" sozinhos e aparecem com peso visual menor, marcados como
+  "provável", com um aviso no detalhe explicando o que falta para confirmar.
+- "Corrigir primeiro" mostra no máximo duas bibliotecas e agrupa as demais numa linha só,
+  para que as falhas do código do projeto não fiquem escondidas.
+- Filtros "No código" e "Bibliotecas" na lista de achados.
+- Ao terminar a auditoria, as etapas se recolhem e o painel usa a largura toda.
+- As categorias do catálogo nas etapas mostram o total real de achados de cada uma
+  (antes, a categoria de dependências podia aparecer com zero).
+- Etapas que dependem de IA aparecem como "com IA", e não mais riscadas como "pulada".
+- Linhas longas de código quebram em vez de serem cortadas na lateral.
+- Dependências confirmadas aparecem como "vulnerabilidade publicada", e não como
+  "confirmado no código".
+- Filtros e indicador de IA em blocos planos.
+- Na tela de uma auditoria, nenhum item do menu fica aceso; o caminho de volta ao histórico
+  aparece acima do título.
+
+### Relatório
+
+- A capa separa "Proprietário do código" de "Realizado por". Sem empresa configurada em
+  `OPENKLOCK_REPORT_COMPANY`, a avaliação é atribuída ao OpenKlock, e não mais ao dono do
+  código.
+- Na ficha de cada achado de código, "Endpoint" passa a ser "Arquivo", "Escopo" passa a ser
+  "Projeto" e a linha "Autenticação" sai.
+- O sumário executivo lista as tecnologias da aplicação sem as ferramentas usadas para
+  escrever o código, cita primeiro os pontos confirmados e usa separador de milhar.
+
+## 1.0.0
+
+Primeira versão pública. O OpenKlock audita o código de um projeto em busca de falhas de
+segurança, roda no computador de quem usa e é operado pelo navegador.
+
+### Auditoria de código
+
+- Metodologia OpenKlock: 14 categorias de falha e 75 verificações, calibradas para
+  aplicações web criadas com assistentes de IA.
+- Código enviado por arquivo .zip (com arrastar e soltar), link de repositório Git ou pasta
+  do computador.
+- Busca de senhas e chaves esquecidas (gitleaks, trufflehog ou busca interna), inclusive
+  no histórico do git, e análise de dependências (base OSV, com `npm audit` como reserva).
+- Com IA conectada, leitura do código arquivo a arquivo: cada indício é confirmado ou
+  descartado, e uma passagem sobre o projeto inteiro monta a cadeia de ataque.
+- Integração opcional com o motor open-code-review, que roda sobre uma cópia do código com
+  os segredos censurados.
+- Auditoria só das mudanças em relação a uma branch, como em um pull request.
+- Arquivo `.openklockignore` para deixar caminhos fora da auditoria, sempre informado nas
+  limitações do relatório.
+- Achados marcados como falso positivo deixam de aparecer nas próximas auditorias do mesmo
+  projeto.
+
+### IA
+
+- Opcional. Provedores: Anthropic, OpenAI e serviços compatíveis, e Ollama. A lista de
+  modelos vem do próprio provedor.
+- A chave informada pela interface fica somente na memória do processo.
+
+### Interface
+
+- Tema claro, pensado para quem não tem familiaridade com tecnologia: a tela inicial já é a
+  nova auditoria, em dois passos, com o envio do .zip em destaque.
+- Painel de resultados com visão executiva (nível de risco, gravidade, esforço de correção
+  e prioridades) e visão técnica (categorias, CVSS, OWASP Top 10, CWE e arquivos).
+- Cada falha com arquivo, linha, trecho do código, impacto, recomendação e explicação para
+  quem está começando.
+- Aba Sobre com o funcionamento, os limites e a responsabilidade de cada parte.
+
+### Relatório
+
+- HTML, PDF, DOCX, Markdown, findings.json, SARIF e CSV, na estrutura de um relatório
+  profissional de teste de intrusão.
+
+### Linha de comando e CI
+
+- `python -m backend.cli review` com código de saída para bloquear pipeline e saída em
+  SARIF para o GitHub code scanning.
+
+### Segurança da própria ferramenta
+
+- Atende só na própria máquina, recusa requisições de outros sites e nomes de host
+  desconhecidos, e não carrega recurso externo.
+- Clone apenas por https, sem hooks, sem links simbólicos e sem acesso a endereços
+  internos. Extração do .zip protegida contra caminhos fora da pasta e bombas de
+  compressão.
+- Segredos encontrados no código são censurados antes de ir para a IA e para o relatório.
+- Contêiner com usuário sem privilégios.

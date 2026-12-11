@@ -1,0 +1,140 @@
+name: Docker
+
+# Constrói a imagem e confere se ela funciona de ponta a ponta. A publicação no GitHub
+# Container Registry só acontece em tags de versão (v1.2.3).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-compose.yml
+      - requirements.txt
+      - scripts/fetch_tools.py
+      - backend/**
+      - frontend/**
+      - tests/fixtures/**
+      - .github/workflows/docker.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - scripts/fetch_tools.py
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  imagem:
+    name: Construir e testar a imagem
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construir a imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: openklock:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Listar o que entrou na imagem
+        run: |
+          docker run --rm openklock:ci sh -c '
+            python --version; node --version; git --version
+            (ocr --version 2>/dev/null || echo "motor open-code-review: ausente")
+            (chromium --version 2>/dev/null || echo "chromium: ausente")
+            (command -v chromium-headless-shell >/dev/null 2>&1 && echo "chromium-headless-shell: instalado" || echo "chromium-headless-shell: ausente")
+            (command -v gitleaks >/dev/null 2>&1 && echo "gitleaks: instalado" || echo "gitleaks: ausente")
+            (trivy --version 2>/dev/null | head -n 1 || echo "trivy: ausente")
+            (opengrep --version 2>/dev/null || echo "opengrep: ausente")'
+
+      # O que precisa funcionar sempre: a auditoria de código, sem IA e sem rede.
+      # O projeto vulnerável dos testes entra como a pasta do usuário, montada só leitura.
+      - name: Auditar uma pasta montada dentro da imagem
+        run: |
+          mkdir -p saida && chmod 777 saida
+          set +e
+          docker run --rm --network none -e OPENKLOCK_AI_PROVIDER=rules \
+            -v "$PWD/saida:/saida" \
+            -v "$PWD/tests/fixtures/app-vulneravel:/workspace/app-vulneravel:ro" openklock:ci \
+            python -m backend.cli review /workspace/app-vulneravel --fail-on critical \
+              --json /saida/findings.json --html /saida/relatorio.html \
+              --docx /saida/relatorio.docx --pdf /saida/relatorio.pdf
+          codigo=$?
+          set -e
+          echo "código de saída: $codigo"
+          test "$codigo" = "2"
+          test -s saida/findings.json
+          test -s saida/relatorio.html
+          test -s saida/relatorio.docx
+          # O PDF depende do Chromium da imagem. Se faltar, o relatório em HTML ainda
+          # pode ser impresso pelo navegador, então isto vira aviso e não falha.
+          test -s saida/relatorio.pdf || echo "::warning::O PDF não foi gerado dentro da imagem."
+
+      - name: Subir e consultar a interface
+        run: |
+          docker run -d --name openklock -p 127.0.0.1:8000:8000 openklock:ci
+          for i in $(seq 1 40); do
+            curl -fsS http://localhost:8000/api/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8000/api/health
+          curl -fsS http://localhost:8000/ | grep -q "OpenKlock"
+          # Um nome de host desconhecido precisa ser recusado (proteção contra DNS rebinding).
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: exemplo.invalido' http://localhost:8000/api/health)" = "400"
+          docker logs openklock
+          docker rm -f openklock
+
+      # Daqui em diante, somente em tags de versão: publica para amd64 e arm64.
+      - name: Preparar a emulação para arm64
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/setup-qemu-action@v3
+
+      - name: Entrar no GitHub Container Registry
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Definir as tags da imagem
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+
+      - name: Publicar a imagem
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

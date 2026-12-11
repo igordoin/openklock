@@ -1,0 +1,36 @@
+{
+  "status": "success",
+  "llm": {
+    "model": "mock"
+  },
+  "summary": {
+    "files_reviewed": 1,
+    "comments": 1,
+    "total_tokens": 240,
+    "input_tokens": 200,
+    "output_tokens": 40,
+    "elapsed": "0s"
+  },
+  "tool_calls": {
+    "total": 1,
+    "by_tool": {
+      "code_comment": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/user.js",
+      "content": "SQL injection: entrada do usuario interpolada na consulta.",
+      "suggestion_code": "  const rows = await db.query('SELECT * FROM users WHERE id = $1', [req.params.id]);",
+      "existing_code": "  const rows = await db.query(`SELECT * FROM users WHERE id = ${req.params.id}`);",
+      "start_line": 6,
+      "end_line": 6,
+      "category": "security",
+      "severity": "critical"
+    }
+  ],
+  "session_id": "b7bf4722-a374-41f5-8258-85dd326485a1"
+}

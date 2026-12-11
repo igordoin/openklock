@@ -1,0 +1,276 @@
+<p align="center">
+  <img src="docs/img/banner.png" alt="OpenKlock: find security flaws before you ship" width="100%">
+</p>
+
+<p align="center">
+  <b>Security audit for your project's source code.</b><br>
+  Free, open source, runs on your own computer and explains every flaw in plain language.
+</p>
+
+<p align="center">
+  <a href="https://github.com/igordoin/openklock/actions/workflows/ci.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/igordoin/openklock/actions/workflows/docker.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/docker.yml/badge.svg" alt="Docker"></a>
+  <a href="https://github.com/igordoin/openklock/releases"><img src="https://img.shields.io/github/v/release/igordoin/openklock?style=flat-square&color=bf4f3a&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1c2029?style=flat-square" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#how-to-use">How to use</a> ·
+  <a href="#what-is-checked">What is checked</a> ·
+  <a href="#report">Report</a> ·
+  <a href="#privacy-and-security">Privacy</a> ·
+  <a href="README.md">Português</a>
+</p>
+
+<p align="center">
+  <img src="docs/img/demo.gif" alt="Real audit of OWASP Juice Shop: upload, live stages, dashboard, finding and report" width="100%">
+</p>
+
+You hand over the code. OpenKlock points out the security flaws with file and line, explains
+each one in plain language and delivers a report ready to guide the fix.
+
+It is built for people who are not security specialists, including those who build
+applications with AI assistants such as Lovable, Cursor, v0, Bolt and Replit.
+
+> The interface and the reports are in Brazilian Portuguese.
+
+|  |  |
+| --- | --- |
+| **14 flaw categories** | 75 checks tuned for web applications, plus secrets left in the code and libraries with known vulnerabilities |
+| **Every flaw explained** | Code excerpt, impact, how to fix it and a note for beginners |
+| **Fix prompt** | One click copies a ready-made request for Lovable, Cursor, v0, Bolt, Claude or ChatGPT to fix the flaw |
+| **Compare audits** | Shows what was fixed, what is new and what remains since the last audit |
+| **Professional report** | PDF, Word, HTML, Markdown, SARIF, CSV and findings.json |
+| **AI is optional** | Works without AI at no cost. With your own key, every lead is confirmed by reading the code |
+| **Your code stays with you** | Runs on your machine, listens only on localhost, and the code is deleted when the audit ends |
+
+## Install
+
+Three steps. All you need is Docker.
+
+**1. Install Docker Desktop** if you don't have it yet: [docker.com/get-started](https://www.docker.com/get-started/).
+Open it and wait until it says it is running.
+
+**2. Run one command** in a terminal (PowerShell on Windows):
+
+```bash
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data ghcr.io/igordoin/openklock
+```
+
+**3. Open [http://localhost:8000](http://localhost:8000)** in your browser.
+
+That's it. The image ships with everything the audit uses: review engine, secret scanning
+and PDF generation.
+
+<details>
+<summary><b>Stop, start again and update</b></summary>
+
+```bash
+docker stop openklock          # stop (history is kept)
+docker start openklock         # start again
+
+# update to the latest version
+docker pull ghcr.io/igordoin/openklock
+docker rm -f openklock
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data ghcr.io/igordoin/openklock
+```
+
+</details>
+
+<details>
+<summary><b>Audit a folder on your computer</b></summary>
+
+The simplest way is to upload the project as a .zip. To let OpenKlock see a folder
+directly, mount the folder that holds your projects when creating the container. It is
+mounted read only: OpenKlock never changes your code.
+
+```bash
+# macOS and Linux, from the folder that holds your projects
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data \
+  -v "$PWD:/workspace:ro" ghcr.io/igordoin/openklock
+
+# Windows (PowerShell)
+docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data `
+  -v "${PWD}:/workspace:ro" ghcr.io/igordoin/openklock
+```
+
+Then pick **Pasta deste computador** (folder on this computer) on the new audit screen.
+
+</details>
+
+<details>
+<summary><b>Install from the repository (with ready-made scripts)</b></summary>
+
+With Git and Docker installed:
+
+```bash
+git clone https://github.com/igordoin/openklock.git
+cd openklock
+./iniciar.sh
+```
+
+On Windows the last command is `iniciar.bat`. On macOS you can also double-click
+`iniciar.command` in Finder.
+
+The script pulls the ready-made image, starts OpenKlock and opens the browser. To update,
+run `git pull` and the script again. To build the image from source, use
+`OPENKLOCK_BUILD=1 ./iniciar.sh`.
+
+</details>
+
+<details>
+<summary><b>Without Docker (Python 3.11 or later)</b></summary>
+
+```bash
+git clone https://github.com/igordoin/openklock.git
+cd openklock
+pip install -r requirements.txt
+python -m backend
+```
+
+The audit works right away. The open-code-review engine, gitleaks and PDF generation (via
+Chrome or Chromium) are used when they are installed on the machine.
+
+</details>
+
+## How to use
+
+<img src="docs/img/inicio.png" alt="New audit screen: upload a .zip, paste a GitHub link or pick a folder, then start" width="100%">
+
+1. **Send the code.** Drag the project's .zip onto the screen (up to 100 MB), paste the
+   repository link (GitHub, GitLab or Bitbucket) or pick a folder on your computer.
+2. **Confirm and start.** Confirm that the code is yours or that you are authorized, then
+   click **Iniciar auditoria**. The stages show up live.
+3. **Read the result.** The dashboard shows the risk level, what to fix first and every
+   flaw explained. The report is one click away.
+
+Without AI, auditing OWASP Juice Shop (about 1,200 files) takes about 10 seconds. The images
+on this page come from that audit, a deliberately vulnerable application maintained by OWASP
+for training.
+
+To leave folders out of the audit (training material, examples, vendored code), add a
+`.openklockignore` file to the project root, in the same format as `.gitignore`. Test
+folders are already handled: only confirmed secrets produce findings there.
+
+### Dashboard
+
+Every audit opens a dashboard with two readings of the same result: an **executive view**
+(risk level based only on confirmed flaws, severity breakdown, estimated fixing effort and
+what to fix first) and a **technical view** (findings by category, CVSS distribution, OWASP
+Top 10, most frequent CWE and files with the most findings).
+
+<img src="docs/img/painel-executivo.png" alt="Executive view: risk level, severity, fixing effort and what to fix first" width="100%">
+
+<img src="docs/img/painel-tecnico.png" alt="Technical view: categories, CVSS, OWASP Top 10, CWE and files" width="100%">
+
+Each finding has file and line, the code excerpt, severity, CVSS 3.1, CWE, OWASP, impact,
+recommendation and a note for beginners. Unconfirmed leads are marked as probable and kept
+apart from confirmed flaws.
+
+<img src="docs/img/achado.png" alt="Open finding: lead notice, classification, vulnerable excerpt, impact and recommendation" width="100%">
+
+## Fix with AI
+
+Every finding has a **Copiar prompt de correção** (copy fix prompt) button. It builds the
+request with file, line, code excerpt, the problem and what to change, plus rules so the AI
+tool does not break the rest of the app. Secrets are never included. The findings list also
+offers a single prompt for all filtered findings, in priority order.
+
+<img src="docs/img/prompt.png" alt="Copy fix prompt button and the generated prompt" width="100%">
+
+When the same project is audited again, the dashboard compares it with the previous audit:
+how many flaws were fixed, how many are new and how many remain.
+
+<img src="docs/img/comparacao.png" alt="Comparison with the previous audit" width="100%">
+
+## Connect an AI
+
+AI is optional and the key is always yours. In the **Configurações** tab, choose the
+provider, paste the key and click **Testar e conectar**. The key lives only in process
+memory: it is never written to disk or logs and is gone after a restart.
+
+| Provider | What to provide | Notes |
+| --- | --- | --- |
+| Anthropic (Claude) | API key from console.anthropic.com | The model is picked for you and can be changed |
+| OpenAI or compatible | Key and, for other services, the base URL | Works with OpenRouter, Groq, Gemini, DeepSeek and others |
+| Ollama | Nothing | Local and free. The code never leaves the machine |
+
+## What is checked
+
+| | Category | Examples |
+| --- | --- | --- |
+| 1 | Exposed secrets and credentials | Keys and tokens in code, `.env` committed, `service_role` in browser code |
+| 2 | Misconfigured BaaS | Supabase without RLS, `using (true)` policies, public buckets, open Firebase rules |
+| 3 | Authentication and authorization | Frontend-only access control, API routes without session, IDOR, unverified JWT |
+| 4 | Injection | SQL built by concatenation, shell commands with external data, path traversal, SSTI |
+| 5 | XSS | `dangerouslySetInnerHTML`, `innerHTML`, `v-html`, unsanitized user Markdown |
+| 6 | CORS, CSRF and headers | Wildcard origin with credentials, cookie mutations without protection, missing CSP and HSTS |
+| 7 | SSRF and open redirect | Server requests to user URLs, redirects controlled by a parameter |
+| 8 | Uploads and files | Uploads without type and size checks, file names used in paths |
+| 9 | Data exposure and errors | Stack traces in responses, debug endpoints, secrets in logs, over-fetching |
+| 10 | Dependencies | Packages with published vulnerabilities, missing lockfile, suspicious install scripts |
+| 11 | AI feature security | LLM keys in the browser, exposed system prompt, prompt injection, unvalidated model output |
+| 12 | Rate limiting and abuse | Login, signup and paid calls without request limits |
+| 13 | Business logic | Client-provided prices, mass assignment, unlimited coupons |
+| 14 | Build and deploy | Secrets in public-prefixed variables, production source maps, debug mode on |
+
+### Tools
+
+Everything runs locally and the Docker image ships all of them: the OpenKlock catalog (75
+checks), [Opengrep](https://github.com/opengrep/opengrep) with 36 OpenKlock rules for Python,
+JavaScript, TypeScript, PHP, Java, Go, C# and Ruby, [Trivy](https://github.com/aquasecurity/trivy)
+for Dockerfile, Terraform and Kubernetes, [gitleaks](https://github.com/gitleaks/gitleaks)
+for secrets, and live lookups to [OSV](https://osv.dev), CISA KEV and EPSS for vulnerable
+libraries on every audit.
+
+## Report
+
+<img src="docs/img/relatorio.png" alt="PDF report: cover, executive summary and a vulnerability" width="100%">
+
+Available as PDF, DOCX, HTML, Markdown, SARIF (GitHub code scanning), CSV and findings.json,
+all with the structure of a professional penetration test report. Set
+`OPENKLOCK_REPORT_COMPANY` to put your company on the cover as the assessor.
+
+## Command line and CI
+
+```bash
+# audit the current folder and fail on high or critical findings
+python -m backend.cli review . --fail-on high --sarif openklock.sarif
+```
+
+See [docs/ci.md](docs/ci.md) for GitHub Actions and [.env.example](.env.example) for every
+setting.
+
+## Privacy and security
+
+- Without AI, your code never leaves the machine. Dependency analysis sends only package
+  names and versions to the public OSV database.
+- With AI, the selected files go to the provider you chose, with keys and tokens redacted.
+  With Ollama, nothing leaves the machine.
+- OpenKlock listens only on localhost, treats file contents as data (instructions inside the
+  audited code do not change the analysis), clones only over https without hooks, extracts
+  archives safely and deletes the code when the audit ends.
+
+To report a flaw in OpenKlock itself, see [SECURITY.md](SECURITY.md). OpenKlock reads code;
+it does not run the application or test live systems, and it does not replace a penetration
+test performed by specialists.
+
+## Responsible use
+
+OpenKlock exists to find and fix flaws in your own code, or in code you are authorized to
+assess. Every audit requires that confirmation, which is recorded in the report.
+
+## Author
+
+Created and maintained by **Igor Doin**, cybersecurity researcher and author of books on
+cybersecurity and artificial intelligence. [GitHub](https://github.com/igordoin) ·
+igordoin@gmail.com
+
+If OpenKlock helped you catch a flaw before shipping, a star helps others find it.
+
+## License
+
+[MIT](LICENSE). The automated review engine is
+[open-code-review](https://github.com/alibaba/open-code-review) (Apache-2.0), used as an
+optional external tool.

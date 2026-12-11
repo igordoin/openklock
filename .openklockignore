@@ -1,0 +1,11 @@
+# Caminhos que ficam fora quando o OpenKlock audita o próprio repositório.
+#
+# O que este arquivo exclui aparece nas limitações do relatório, com a contagem.
+
+# Os testes trazem um projeto vulnerável de propósito, chaves fictícias e trechos
+# vulneráveis para exercitar as regras.
+tests/
+# O catálogo guarda os padrões de busca, e um padrão sempre casa com ele mesmo.
+backend/review/catalog.py
+# As regras do Opengrep descrevem trechos vulneráveis, e a busca por padrões casa com elas.
+backend/review/regras/

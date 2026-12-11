@@ -1,0 +1,35 @@
+rules:
+  - id: cs-sql-montado
+    languages: [csharp]
+    severity: ERROR
+    message: Comando SQL montado por concatenação ou interpolação.
+    pattern-either:
+      - pattern: new SqlCommand("..." + $X + ..., ...)
+      - pattern: new SqlCommand($"...", ...)
+      - pattern: $C.CommandText = "..." + $X + ...;
+      - pattern: $DB.Database.ExecuteSqlRaw("..." + $X + ..., ...)
+      - pattern: $DB.$SET.FromSqlRaw("..." + $X + ..., ...)
+    metadata:
+      titulo: Consulta SQL montada com texto variável
+      categoria: 4
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: alta
+      correcao: Recomenda-se usar SqlParameter, ou FromSqlInterpolated e ExecuteSqlInterpolated no Entity Framework.
+
+  - id: cs-desserializacao
+    languages: [csharp]
+    severity: ERROR
+    message: BinaryFormatter ou desserialização com tipos arbitrários.
+    pattern-either:
+      - pattern: new BinaryFormatter().Deserialize(...)
+      - pattern: (BinaryFormatter $B).Deserialize(...)
+      - pattern: 'new JsonSerializerSettings { ..., TypeNameHandling = TypeNameHandling.All, ... }'
+      - pattern: 'new JsonSerializerSettings { ..., TypeNameHandling = TypeNameHandling.Auto, ... }'
+    metadata:
+      titulo: Desserialização insegura
+      categoria: 4
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      owasp: "A08:2021 - Software and Data Integrity Failures"
+      confianca: alta
+      correcao: Recomenda-se System.Text.Json com tipos definidos e TypeNameHandling.None.

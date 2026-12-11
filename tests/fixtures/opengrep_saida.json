@@ -1,0 +1,1057 @@
+{
+ "results": [
+  {
+   "check_id": "regras.cs-sql-montado",
+   "path": "Busca.cs",
+   "start": {
+    "line": 4,
+    "col": 19,
+    "offset": 162
+   },
+   "end": {
+    "line": 4,
+    "col": 92,
+    "offset": 235
+   },
+   "extra": {
+    "message": "Comando SQL montado por concatenação ou interpolação.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta SQL montada com texto variável",
+     "categoria": 4,
+     "cwe": "CWE-89: SQL Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar SqlParameter, ou FromSqlInterpolated e ExecuteSqlInterpolated no Entity Framework."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.cs-desserializacao",
+   "path": "Busca.cs",
+   "start": {
+    "line": 5,
+    "col": 9,
+    "offset": 245
+   },
+   "end": {
+    "line": 5,
+    "col": 49,
+    "offset": 285
+   },
+   "extra": {
+    "message": "BinaryFormatter ou desserialização com tipos arbitrários.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Desserialização insegura",
+     "categoria": 4,
+     "cwe": "CWE-502: Deserialization of Untrusted Data",
+     "owasp": "A08:2021 - Software and Data Integrity Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se System.Text.Json com tipos definidos e TypeNameHandling.None."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.java-cors-curinga",
+   "path": "Busca.java",
+   "start": {
+    "line": 5,
+    "col": 1,
+    "offset": 149
+   },
+   "end": {
+    "line": 5,
+    "col": 28,
+    "offset": 176
+   },
+   "extra": {
+    "message": "CORS liberado para qualquer origem.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "CORS liberado para qualquer origem",
+     "categoria": 6,
+     "cwe": "CWE-942: Permissive Cross-domain Policy",
+     "owasp": "A05:2021 - Security Misconfiguration",
+     "confianca": "alta",
+     "correcao": "Recomenda-se listar explicitamente as origens permitidas."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.java-sql-montado",
+   "path": "Busca.java",
+   "start": {
+    "line": 8,
+    "col": 9,
+    "offset": 275
+   },
+   "end": {
+    "line": 8,
+    "col": 78,
+    "offset": 344
+   },
+   "extra": {
+    "message": "Consulta SQL montada por concatenação.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta SQL montada por concatenação",
+     "categoria": 4,
+     "cwe": "CWE-89: SQL Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar PreparedStatement com parâmetros ou consultas nomeadas do JPA."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.java-comando-shell",
+   "path": "Busca.java",
+   "start": {
+    "line": 9,
+    "col": 9,
+    "offset": 354
+   },
+   "end": {
+    "line": 9,
+    "col": 50,
+    "offset": 395
+   },
+   "extra": {
+    "message": "Comando do sistema montado por concatenação.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado variável",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se passar o comando e os argumentos separados ao ProcessBuilder, sem shell, e validar o dado."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.java-hash-fraco",
+   "path": "Busca.java",
+   "start": {
+    "line": 10,
+    "col": 9,
+    "offset": 405
+   },
+   "end": {
+    "line": 10,
+    "col": 41,
+    "offset": 437
+   },
+   "extra": {
+    "message": "Algoritmo de hash fraco (MD5 ou SHA-1).",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Uso de hash fraco (MD5 ou SHA-1)",
+     "categoria": 3,
+     "cwe": "CWE-328: Use of Weak Hash",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "media",
+     "correcao": "Recomenda-se SHA-256 para integridade e bcrypt, scrypt ou Argon2 para senhas."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.java-desserializacao",
+   "path": "Busca.java",
+   "start": {
+    "line": 16,
+    "col": 16,
+    "offset": 542
+   },
+   "end": {
+    "line": 16,
+    "col": 67,
+    "offset": 593
+   },
+   "extra": {
+    "message": "Desserialização nativa do Java.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Desserialização nativa de dados externos",
+     "categoria": 4,
+     "cwe": "CWE-502: Deserialization of Untrusted Data",
+     "owasp": "A08:2021 - Software and Data Integrity Failures",
+     "confianca": "media",
+     "correcao": "Recomenda-se usar JSON com tipos definidos ou, se a desserialização nativa for inevitável, um filtro ObjectInputFilter com lista de classes permitidas."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-debug-producao",
+   "path": "app.py",
+   "start": {
+    "line": 7,
+    "col": 1,
+    "offset": 239
+   },
+   "end": {
+    "line": 7,
+    "col": 13,
+    "offset": 251
+   },
+   "extra": {
+    "message": "Aplicação iniciada com modo de depuração ligado.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Modo de depuração ligado",
+     "categoria": 14,
+     "cwe": "CWE-489: Active Debug Code",
+     "owasp": "A05:2021 - Security Misconfiguration",
+     "confianca": "media",
+     "correcao": "Recomenda-se ler o modo de depuração de uma variável de ambiente, desligado por padrão."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-sql-montado",
+   "path": "app.py",
+   "start": {
+    "line": 14,
+    "col": 5,
+    "offset": 367
+   },
+   "end": {
+    "line": 14,
+    "col": 66,
+    "offset": 428
+   },
+   "extra": {
+    "message": "Consulta SQL montada com texto variável, sem parâmetros.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta SQL montada com texto variável",
+     "categoria": 4,
+     "cwe": "CWE-89: SQL Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar consultas parametrizadas, passando os valores como segundo argumento de execute, ou o construtor de consultas do ORM."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-comando-shell",
+   "path": "app.py",
+   "start": {
+    "line": 16,
+    "col": 5,
+    "offset": 514
+   },
+   "end": {
+    "line": 16,
+    "col": 31,
+    "offset": 540
+   },
+   "extra": {
+    "message": "Comando do sistema montado com dado variável e executado por shell.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado variável",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se passar o comando como lista de argumentos, sem shell=True, e validar o dado contra uma lista de valores permitidos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-comando-shell",
+   "path": "app.py",
+   "start": {
+    "line": 17,
+    "col": 5,
+    "offset": 545
+   },
+   "end": {
+    "line": 17,
+    "col": 38,
+    "offset": 578
+   },
+   "extra": {
+    "message": "Comando do sistema montado com dado variável e executado por shell.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado variável",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se passar o comando como lista de argumentos, sem shell=True, e validar o dado contra uma lista de valores permitidos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-eval",
+   "path": "app.py",
+   "start": {
+    "line": 19,
+    "col": 5,
+    "offset": 666
+   },
+   "end": {
+    "line": 19,
+    "col": 16,
+    "offset": 677
+   },
+   "extra": {
+    "message": "eval ou exec com conteúdo variável.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Execução de código com eval ou exec",
+     "categoria": 4,
+     "cwe": "CWE-95: Eval Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se remover eval e exec. Para ler dados, usar json.loads ou ast.literal_eval."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-desserializacao",
+   "path": "app.py",
+   "start": {
+    "line": 20,
+    "col": 5,
+    "offset": 682
+   },
+   "end": {
+    "line": 20,
+    "col": 31,
+    "offset": 708
+   },
+   "extra": {
+    "message": "Desserialização insegura (pickle, marshal ou yaml.load sem SafeLoader).",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Desserialização insegura",
+     "categoria": 4,
+     "cwe": "CWE-502: Deserialization of Untrusted Data",
+     "owasp": "A08:2021 - Software and Data Integrity Failures",
+     "confianca": "media",
+     "correcao": "Recomenda-se usar formatos de dados sem execução de código (JSON) ou yaml.safe_load."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-desserializacao",
+   "path": "app.py",
+   "start": {
+    "line": 21,
+    "col": 5,
+    "offset": 713
+   },
+   "end": {
+    "line": 21,
+    "col": 28,
+    "offset": 736
+   },
+   "extra": {
+    "message": "Desserialização insegura (pickle, marshal ou yaml.load sem SafeLoader).",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Desserialização insegura",
+     "categoria": 4,
+     "cwe": "CWE-502: Deserialization of Untrusted Data",
+     "owasp": "A08:2021 - Software and Data Integrity Failures",
+     "confianca": "media",
+     "correcao": "Recomenda-se usar formatos de dados sem execução de código (JSON) ou yaml.safe_load."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-tls-desligado",
+   "path": "app.py",
+   "start": {
+    "line": 23,
+    "col": 5,
+    "offset": 824
+   },
+   "end": {
+    "line": 23,
+    "col": 58,
+    "offset": 877
+   },
+   "extra": {
+    "message": "Verificação do certificado TLS desligada.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Verificação de certificado TLS desligada",
+     "categoria": 9,
+     "cwe": "CWE-295: Improper Certificate Validation",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se manter verify=True e, se for preciso confiar numa autoridade própria, apontar verify para o arquivo do certificado."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-jwt-sem-verificacao",
+   "path": "app.py",
+   "start": {
+    "line": 24,
+    "col": 5,
+    "offset": 882
+   },
+   "end": {
+    "line": 24,
+    "col": 59,
+    "offset": 936
+   },
+   "extra": {
+    "message": "Token JWT lido sem verificação de assinatura.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "JWT aceito sem verificação de assinatura",
+     "categoria": 3,
+     "cwe": "CWE-347: Improper Verification of Cryptographic Signature",
+     "owasp": "A07:2021 - Identification and Authentication Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se verificar a assinatura sempre, informando a chave e a lista de algoritmos aceitos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-hash-fraco-senha",
+   "path": "app.py",
+   "start": {
+    "line": 25,
+    "col": 5,
+    "offset": 941
+   },
+   "end": {
+    "line": 25,
+    "col": 51,
+    "offset": 987
+   },
+   "extra": {
+    "message": "Hash MD5 ou SHA-1 aplicado a senha.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Senha protegida com hash fraco",
+     "categoria": 3,
+     "cwe": "CWE-916: Use of Password Hash With Insufficient Computational Effort",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar bcrypt, scrypt ou Argon2 para guardar senhas."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-ssti",
+   "path": "app.py",
+   "start": {
+    "line": 26,
+    "col": 12,
+    "offset": 999
+   },
+   "end": {
+    "line": 26,
+    "col": 58,
+    "offset": 1045
+   },
+   "extra": {
+    "message": "Template renderizado a partir de texto variável.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Template montado com texto variável (SSTI)",
+     "categoria": 4,
+     "cwe": "CWE-1336: Server-Side Template Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se usar templates fixos em arquivo e passar os dados como variáveis do template."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.py-debug-producao",
+   "path": "app.py",
+   "start": {
+    "line": 29,
+    "col": 1,
+    "offset": 1048
+   },
+   "end": {
+    "line": 29,
+    "col": 20,
+    "offset": 1067
+   },
+   "extra": {
+    "message": "Aplicação iniciada com modo de depuração ligado.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Modo de depuração ligado",
+     "categoria": 14,
+     "cwe": "CWE-489: Active Debug Code",
+     "owasp": "A05:2021 - Security Misconfiguration",
+     "confianca": "media",
+     "correcao": "Recomenda-se ler o modo de depuração de uma variável de ambiente, desligado por padrão."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.rb-sql-montado",
+   "path": "busca.rb",
+   "start": {
+    "line": 2,
+    "col": 1,
+    "offset": 84
+   },
+   "end": {
+    "line": 2,
+    "col": 43,
+    "offset": 126
+   },
+   "extra": {
+    "message": "Consulta montada com interpolação de texto.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta SQL montada com texto variável",
+     "categoria": 4,
+     "cwe": "CWE-89: SQL Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se passar os valores como parâmetros, por exemplo where(\"nome = ?\", nome)."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.rb-comando-shell",
+   "path": "busca.rb",
+   "start": {
+    "line": 4,
+    "col": 1,
+    "offset": 168
+   },
+   "end": {
+    "line": 4,
+    "col": 32,
+    "offset": 199
+   },
+   "extra": {
+    "message": "Comando do sistema com interpolação de texto.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado variável",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se passar o programa e os argumentos separados, por exemplo system(\"ls\", pasta)."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.rb-desserializacao",
+   "path": "busca.rb",
+   "start": {
+    "line": 5,
+    "col": 1,
+    "offset": 200
+   },
+   "end": {
+    "line": 5,
+    "col": 20,
+    "offset": 219
+   },
+   "extra": {
+    "message": "Desserialização insegura com Marshal ou YAML.load.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Desserialização insegura",
+     "categoria": 4,
+     "cwe": "CWE-502: Deserialization of Untrusted Data",
+     "owasp": "A08:2021 - Software and Data Integrity Failures",
+     "confianca": "media",
+     "correcao": "Recomenda-se usar JSON ou YAML.safe_load."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.php-sql-montado",
+   "path": "index.php",
+   "start": {
+    "line": 4,
+    "col": 1,
+    "offset": 110
+   },
+   "end": {
+    "line": 4,
+    "col": 63,
+    "offset": 172
+   },
+   "extra": {
+    "message": "Consulta SQL montada com dado da requisição.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta SQL montada com texto variável",
+     "categoria": 4,
+     "cwe": "CWE-89: SQL Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar prepared statements (PDO::prepare ou mysqli_prepare) com parâmetros."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.php-comando-shell",
+   "path": "index.php",
+   "start": {
+    "line": 6,
+    "col": 1,
+    "offset": 220
+   },
+   "end": {
+    "line": 6,
+    "col": 32,
+    "offset": 251
+   },
+   "extra": {
+    "message": "Comando do sistema com dado da requisição.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado da requisição",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se evitar chamadas ao shell. Se forem inevitáveis, usar escapeshellarg e uma lista de valores permitidos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.php-include-variavel",
+   "path": "index.php",
+   "start": {
+    "line": 7,
+    "col": 1,
+    "offset": 253
+   },
+   "end": {
+    "line": 7,
+    "col": 24,
+    "offset": 276
+   },
+   "extra": {
+    "message": "Arquivo incluído a partir de dado da requisição.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Inclusão de arquivo controlada pela requisição",
+     "categoria": 4,
+     "cwe": "CWE-98: PHP Remote File Inclusion",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se mapear o parâmetro para uma lista fixa de arquivos permitidos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.php-xss-echo",
+   "path": "index.php",
+   "start": {
+    "line": 8,
+    "col": 1,
+    "offset": 279
+   },
+   "end": {
+    "line": 8,
+    "col": 20,
+    "offset": 298
+   },
+   "extra": {
+    "message": "Dado da requisição impresso na página sem escape.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Dado da requisição exibido sem escape (XSS)",
+     "categoria": 5,
+     "cwe": "CWE-79: Cross-site Scripting",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se escapar a saída com htmlspecialchars($valor, ENT_QUOTES, 'UTF-8')."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.php-desserializacao",
+   "path": "index.php",
+   "start": {
+    "line": 10,
+    "col": 1,
+    "offset": 337
+   },
+   "end": {
+    "line": 10,
+    "col": 34,
+    "offset": 370
+   },
+   "extra": {
+    "message": "unserialize com dado da requisição ou de cookie.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Desserialização de dado do usuário",
+     "categoria": 4,
+     "cwe": "CWE-502: Deserialization of Untrusted Data",
+     "owasp": "A08:2021 - Software and Data Integrity Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar json_decode no lugar de unserialize."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.php-hash-fraco-senha",
+   "path": "index.php",
+   "start": {
+    "line": 11,
+    "col": 1,
+    "offset": 372
+   },
+   "end": {
+    "line": 11,
+    "col": 15,
+    "offset": 386
+   },
+   "extra": {
+    "message": "Senha protegida com md5 ou sha1.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Senha protegida com hash fraco",
+     "categoria": 3,
+     "cwe": "CWE-916: Use of Password Hash With Insufficient Computational Effort",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar password_hash e password_verify."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.go-sql-montado",
+   "path": "main.go",
+   "start": {
+    "line": 11,
+    "col": 2,
+    "offset": 171
+   },
+   "end": {
+    "line": 11,
+    "col": 73,
+    "offset": 242
+   },
+   "extra": {
+    "message": "Consulta SQL montada com fmt.Sprintf ou concatenação.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta SQL montada com texto variável",
+     "categoria": 4,
+     "cwe": "CWE-89: SQL Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar placeholders ($1 ou ?) e passar os valores como argumentos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.go-comando-shell",
+   "path": "main.go",
+   "start": {
+    "line": 13,
+    "col": 2,
+    "offset": 302
+   },
+   "end": {
+    "line": 13,
+    "col": 40,
+    "offset": 340
+   },
+   "extra": {
+    "message": "Comando executado por shell com dado variável.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado variável",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se chamar o programa diretamente com exec.Command(programa, argumentos...), sem shell."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.go-tls-desligado",
+   "path": "main.go",
+   "start": {
+    "line": 14,
+    "col": 7,
+    "offset": 347
+   },
+   "end": {
+    "line": 14,
+    "col": 43,
+    "offset": 383
+   },
+   "extra": {
+    "message": "Verificação do certificado TLS desligada.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Verificação de certificado TLS desligada",
+     "categoria": 9,
+     "cwe": "CWE-295: Improper Certificate Validation",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se manter InsecureSkipVerify falso e, se preciso, configurar RootCAs com o certificado da autoridade."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-comando-shell",
+   "path": "servidor.js",
+   "start": {
+    "line": 7,
+    "col": 3,
+    "offset": 245
+   },
+   "end": {
+    "line": 7,
+    "col": 38,
+    "offset": 280
+   },
+   "extra": {
+    "message": "Comando do sistema montado com dado variável.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Comando do sistema montado com dado variável",
+     "categoria": 4,
+     "cwe": "CWE-78: OS Command Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar execFile ou spawn com a lista de argumentos separada, sem shell, e validar o dado contra uma lista de valores permitidos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-eval",
+   "path": "servidor.js",
+   "start": {
+    "line": 9,
+    "col": 3,
+    "offset": 353
+   },
+   "end": {
+    "line": 9,
+    "col": 23,
+    "offset": 373
+   },
+   "extra": {
+    "message": "eval ou new Function com conteúdo variável.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Execução de código com eval",
+     "categoria": 4,
+     "cwe": "CWE-95: Eval Injection",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "media",
+     "correcao": "Recomenda-se remover eval e new Function. Para ler dados, usar JSON.parse."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-redirect-aberto",
+   "path": "servidor.js",
+   "start": {
+    "line": 10,
+    "col": 3,
+    "offset": 377
+   },
+   "end": {
+    "line": 10,
+    "col": 31,
+    "offset": 405
+   },
+   "extra": {
+    "message": "Redirecionamento para endereço vindo da requisição.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Redirecionamento controlado pela requisição",
+     "categoria": 7,
+     "cwe": "CWE-601: Open Redirect",
+     "owasp": "A01:2021 - Broken Access Control",
+     "confianca": "alta",
+     "correcao": "Recomenda-se aceitar só caminhos internos ou destinos de uma lista de permitidos."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-jwt-sem-verificacao",
+   "path": "servidor.js",
+   "start": {
+    "line": 11,
+    "col": 3,
+    "offset": 409
+   },
+   "end": {
+    "line": 11,
+    "col": 74,
+    "offset": 480
+   },
+   "extra": {
+    "message": "JWT aceito sem verificação de assinatura.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "JWT aceito sem verificação completa",
+     "categoria": 3,
+     "cwe": "CWE-347: Improper Verification of Cryptographic Signature",
+     "owasp": "A07:2021 - Identification and Authentication Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se verificar a assinatura e a expiração, aceitando só o algoritmo usado na emissão."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-cookie-sem-protecao",
+   "path": "servidor.js",
+   "start": {
+    "line": 12,
+    "col": 3,
+    "offset": 484
+   },
+   "end": {
+    "line": 12,
+    "col": 48,
+    "offset": 529
+   },
+   "extra": {
+    "message": "Cookie de sessão sem a proteção httpOnly ou secure.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Cookie sem as proteções httpOnly ou secure",
+     "categoria": 6,
+     "cwe": "CWE-1004: Sensitive Cookie Without HttpOnly Flag",
+     "owasp": "A05:2021 - Security Misconfiguration",
+     "confianca": "alta",
+     "correcao": "Recomenda-se definir httpOnly, secure e sameSite nos cookies de sessão."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-nosql-where",
+   "path": "servidor.js",
+   "start": {
+    "line": 13,
+    "col": 27,
+    "offset": 557
+   },
+   "end": {
+    "line": 13,
+    "col": 78,
+    "offset": 608
+   },
+   "extra": {
+    "message": "Consulta MongoDB com $where montado a partir de texto variável.",
+    "severity": "ERROR",
+    "metadata": {
+     "titulo": "Consulta NoSQL com $where montado a partir de texto",
+     "categoria": 4,
+     "cwe": "CWE-943: Improper Neutralization of Special Elements in Data Query Logic",
+     "owasp": "A03:2021 - Injection",
+     "confianca": "alta",
+     "correcao": "Recomenda-se não usar $where e montar o filtro com operadores do MongoDB sobre valores validados."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-hash-fraco-senha",
+   "path": "servidor.js",
+   "start": {
+    "line": 14,
+    "col": 3,
+    "offset": 613
+   },
+   "end": {
+    "line": 14,
+    "col": 53,
+    "offset": 663
+   },
+   "extra": {
+    "message": "Hash MD5 ou SHA-1 aplicado a senha.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Senha protegida com hash fraco",
+     "categoria": 3,
+     "cwe": "CWE-916: Use of Password Hash With Insufficient Computational Effort",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se usar bcrypt, scrypt ou Argon2 para guardar senhas."
+    },
+    "lines": "requires login"
+   }
+  },
+  {
+   "check_id": "regras.js-tls-desligado",
+   "path": "servidor.js",
+   "start": {
+    "line": 15,
+    "col": 17,
+    "offset": 681
+   },
+   "end": {
+    "line": 15,
+    "col": 57,
+    "offset": 721
+   },
+   "extra": {
+    "message": "Verificação do certificado TLS desligada.",
+    "severity": "WARNING",
+    "metadata": {
+     "titulo": "Verificação de certificado TLS desligada",
+     "categoria": 9,
+     "cwe": "CWE-295: Improper Certificate Validation",
+     "owasp": "A02:2021 - Cryptographic Failures",
+     "confianca": "alta",
+     "correcao": "Recomenda-se manter a verificação de certificado ligada."
+    },
+    "lines": "requires login"
+   }
+  }
+ ]
+}
