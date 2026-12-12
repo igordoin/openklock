@@ -112,6 +112,10 @@ class LLM:
                 try:
                     r = await client.request(method, url, headers=headers, json=json_body,
                                              params=params)
+                except httpx.TimeoutException:
+                    ultimo = LLMError("O provedor de IA demorou demais para responder.")
+                    if tentativa >= 1:       # um tempo esgotado já custou caro: uma nova
+                        break                # tentativa basta
                 except httpx.HTTPError as e:
                     ultimo = LLMError("Não foi possível conectar ao provedor de IA "
                                       f"({type(e).__name__}). Confira a rede e o endereço.")

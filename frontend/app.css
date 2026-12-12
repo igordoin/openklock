@@ -670,6 +670,8 @@ table.lista tr.clicavel:hover td{background:var(--acento-claro)}
 .soltar.pronto{border-style:solid;border-color:var(--ok);background:var(--ok-claro)}
 .soltar.pronto>svg{color:var(--ok)}
 .soltar.pronto b{color:var(--ok)}
+.soltar.falhou{border-color:var(--critico);background:#fdf1f0}
+.soltar.falhou b{color:var(--critico)}
 .soltar input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .ajuda-zip{margin:14px 0 0;font-size:14.5px;color:var(--texto-2)}
 .ajuda-zip summary{cursor:pointer;font-weight:600;color:var(--acento-2)}

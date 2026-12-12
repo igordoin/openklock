@@ -4,6 +4,15 @@ Contribuições são aceitas por pull request. O caminho mais curto: abrir uma i
 descrevendo a mudança, criar uma branch, fazer a alteração com teste e abrir o pull request
 para `main`.
 
+## Licença das contribuições
+
+O OpenKlock é distribuído sob a licença PolyForm Shield 1.0.0 (arquivo `LICENSE`). Ao
+enviar um pull request, você declara que a contribuição é sua e concorda que ela seja
+distribuída nos termos dessa licença. Você também autoriza Igor Doin, autor do projeto, a
+usar a contribuição e a licenciá-la em outros termos, inclusive comerciais. Essa
+autorização mantém o projeto com uma licença única e evita que cada trecho tenha regras
+diferentes.
+
 ## Ambiente
 
 Com Python 3.11 ou superior:

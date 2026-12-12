@@ -29,7 +29,6 @@ def test_url_copiada_do_navegador_aponta_para_o_repositorio():
 
 
 @pytest.mark.parametrize("url", [
-    "http://github.com/a/b",                       # sem TLS
     "git@github.com:a/b.git",                      # SSH
     "https://usuario:senha@github.com/a/b",        # credencial na URL
     "file:///etc/passwd",

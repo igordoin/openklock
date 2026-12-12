@@ -455,8 +455,9 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
                     ps.files[r.path].reviewed = True
             if interrompido:
                 await log("leitura pela IA interrompida: " + interrompido, "erro", "ia")
-                scan.limitations.append("A leitura pela IA foi interrompida pelo provedor: "
-                                        + interrompido)
+                scan.limitations.append("A leitura pela IA foi interrompida ("
+                                        + interrompido.rstrip(".") + "). Os arquivos "
+                                        "restantes foram auditados só pelas regras.")
                 ai.disable(interrompido)     # não insiste no restante da execução
             falhas = len(reviews) - len(ok)
             if falhas and not interrompido:

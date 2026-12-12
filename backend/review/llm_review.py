@@ -355,6 +355,9 @@ async def review_file(ai: AI, choice: Choice, fi: FileInfo | None, hints: list[H
     return res
 
 
+FALHAS_SEGUIDAS = 3
+
+
 async def review_files(ai: AI, choices: list[Choice], info: dict[str, FileInfo],
                        hits: list[Hit], secrets: dict[str, list[str]], stack_resumo: str,
                        on_result=None) -> tuple[list[FileReview], str]:
@@ -371,6 +374,7 @@ async def review_files(ai: AI, choices: list[Choice], info: dict[str, FileInfo],
     sem = asyncio.Semaphore(paralelos)
     resultados: list[FileReview] = []
     interrompido = ""
+    estado = {"seguidas": 0, "algum_ok": False}
 
     async def um(c: Choice) -> FileReview:
         nonlocal interrompido
@@ -380,8 +384,19 @@ async def review_files(ai: AI, choices: list[Choice], info: dict[str, FileInfo],
             r = await review_file(ai, c, info.get(c.file.path),
                                   por_arquivo.get(c.file.path, []),
                                   secrets.get(c.file.path, []), stack_resumo)
-            if not r.ok and r.status in (401, 403, 402, 404):
-                interrompido = r.error       # chave, crédito ou modelo: não adianta insistir
+            if r.ok:
+                estado["seguidas"], estado["algum_ok"] = 0, True
+            elif r.error != "arquivo ilegível":
+                estado["seguidas"] += 1
+            if not r.ok and not interrompido:
+                if r.status in (401, 403, 402, 404):
+                    interrompido = r.error   # chave, crédito ou modelo: não adianta insistir
+                elif estado["seguidas"] >= FALHAS_SEGUIDAS or (
+                        not estado["algum_ok"] and r.error != "arquivo ilegível"
+                        and r.error != "resposta da IA fora do formato esperado"):
+                    # Provedor fora do ar, lento ou sem cota: segue só com as regras em vez
+                    # de esperar cada arquivo esgotar as tentativas.
+                    interrompido = r.error
             if on_result:
                 await on_result(r)
             return r

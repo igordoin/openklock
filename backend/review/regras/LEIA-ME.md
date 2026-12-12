@@ -1,6 +1,6 @@
 # Regras do OpenKlock para o Opengrep
 
-Pacote de regras próprio do OpenKlock, distribuído sob a mesma licença do projeto (MIT).
+Pacote de regras próprio do OpenKlock, distribuído sob a mesma licença do projeto (PolyForm Shield 1.0.0).
 Ele cobre as falhas mais comuns em Python, JavaScript, TypeScript, PHP, Java, Go, C# e Ruby,
 e complementa a busca por padrões do catálogo, que é mais forte em aplicações web
 JavaScript, TypeScript e Python.

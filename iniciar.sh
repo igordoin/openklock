@@ -13,7 +13,12 @@ if docker compose version >/dev/null 2>&1; then
 elif command -v docker-compose >/dev/null 2>&1; then
   COMPOSE="docker-compose"
 else
-  echo "O plugin 'docker compose' não foi encontrado."
+  echo "O plugin 'docker compose' não foi encontrado. Atualize o Docker Desktop."
+  exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "O Docker está instalado, mas não está aberto. Abra o Docker Desktop, espere"
+  echo "ele terminar de iniciar e rode este script de novo."
   exit 1
 fi
 
@@ -25,12 +30,21 @@ PORTA="${OPENKLOCK_PORT:-8000}"
 mkdir -p workspace
 # Usa a imagem pronta. Se ela não puder ser baixada (sem internet, versão ainda não
 # publicada) ou se OPENKLOCK_BUILD=1, constrói a partir deste código.
+falha_ao_subir() {
+  echo
+  echo "Não foi possível subir o OpenKlock. Causas comuns:"
+  echo "- A porta ${PORTA} já está em uso por outro programa. Crie um arquivo .env nesta"
+  echo "  pasta com a linha OPENKLOCK_PORT=8080 (ou outra porta livre) e rode de novo."
+  echo "- Sem internet na primeira execução: o Docker precisa baixar a imagem."
+  echo "Detalhes:  $COMPOSE logs"
+  exit 1
+}
 if [ "${OPENKLOCK_BUILD:-0}" != "1" ] && $COMPOSE pull --quiet 2>/dev/null; then
   echo "Imagem pronta baixada. Subindo o OpenKlock."
-  $COMPOSE up -d
+  $COMPOSE up -d || falha_ao_subir
 else
   echo "Construindo o OpenKlock a partir do código (na primeira vez leva alguns minutos)."
-  $COMPOSE up -d --build
+  $COMPOSE up -d --build || falha_ao_subir
 fi
 
 if ! command -v curl >/dev/null 2>&1; then

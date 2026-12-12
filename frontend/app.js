@@ -599,17 +599,35 @@
 
     function mostrarEnvio(estado, titulo, texto) {
       soltar.classList.toggle("pronto", estado === "pronto");
+      soltar.classList.toggle("falhou", estado === "erro");
       soltar.replaceChild(icone(estado === "pronto" ? "ok" : "enviar"), soltar.firstChild);
       soltarTitulo.textContent = titulo;
       soltarTexto.textContent = texto;
     }
 
-    function enviar(a) {
+    function enviar(a, ehPasta) {
       f.upload = null;
       if (!a) return;
+      if (ehPasta) {
+        mostrarEnvio("erro", "Você arrastou uma pasta", "Compacte a pasta do projeto em .zip " +
+                     "(botão direito na pasta, Compactar) e arraste o arquivo .zip.");
+        return;
+      }
       if (!/\.zip$/i.test(a.name)) {
-        mostrarEnvio("", "Esse arquivo não é .zip", "Compacte a pasta do projeto em .zip " +
-                     "e envie de novo.");
+        mostrarEnvio("erro", "Esse arquivo não é .zip", "Compacte a pasta do projeto em .zip " +
+                     "(botão direito na pasta, Compactar) e envie de novo.");
+        return;
+      }
+      var maxMb = rev.upload_max_mb || 100;
+      if (a.size > maxMb * 1024 * 1024) {
+        mostrarEnvio("erro", "Arquivo grande demais", "O limite é de " + num(maxMb) + " MB. " +
+                     "Antes de compactar, apague pastas que não são código, como " +
+                     "node_modules, dist, build e .git.");
+        return;
+      }
+      if (a.size === 0) {
+        mostrarEnvio("erro", "Arquivo vazio", "Esse .zip não tem conteúdo. Gere o arquivo de " +
+                     "novo e envie outra vez.");
         return;
       }
       mostrarEnvio("", "Enviando " + a.name, "Aguarde, isso leva poucos segundos.");
@@ -621,7 +639,7 @@
             plural(r.files, "arquivo pronto", "arquivos prontos") + " para a auditoria" +
             (r.skipped ? " (" + num(r.skipped) + " ignorados: bibliotecas e imagens)" : "") +
             ". Clique para trocar o arquivo.");
-        }, function (e) { mostrarEnvio("", "Não foi possível enviar", e.message); });
+        }, function (e) { mostrarEnvio("erro", "Não foi possível enviar", e.message); });
     }
 
     arquivo.addEventListener("change", function () { enviar(arquivo.files && arquivo.files[0]); });
@@ -633,7 +651,12 @@
     });
     soltar.addEventListener("drop", function (ev) {
       ev.preventDefault();
-      enviar(ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]);
+      var dt = ev.dataTransfer, item = dt && dt.items && dt.items[0], ehPasta = false;
+      try {
+        var ent = item && item.webkitGetAsEntry && item.webkitGetAsEntry();
+        ehPasta = !!(ent && ent.isDirectory);
+      } catch (e) {}
+      enviar(dt && dt.files && dt.files[0], ehPasta);
     });
 
     var blocos = {
@@ -891,7 +914,7 @@
       "ferramenta é responsabilidade de quem a executa."],
     ["Privacidade.", "O código fica neste computador. Só é enviado à IA que você conectar, " +
       "conforme as regras do provedor escolhido."],
-    ["Sem garantia.", "Software de código aberto, fornecido no estado em que se encontra, " +
+    ["Sem garantia.", "Software gratuito, fornecido no estado em que se encontra, " +
       "sem garantia de qualquer tipo."]];
 
   function telaSobre() {
@@ -910,7 +933,7 @@
     return h("div", { class: "sobre" },
       h("div", { class: "boas-vindas" },
         h("h1", null, "Sobre o OpenKlock"),
-        h("p", null, "Ferramenta de código aberto que audita o código de um projeto em busca " +
+        h("p", null, "Ferramenta gratuita que audita o código de um projeto em busca " +
           "de falhas de segurança. Roda no seu computador e explica cada falha em português, " +
           "com o que fazer para corrigir.")),
       h("section", { class: "painel bloco-sobre" },
@@ -936,9 +959,11 @@
           "está começando."),
         cats) : null,
       h("section", { class: "painel bloco-sobre" },
-        h("h2", null, "Código aberto"),
-        h("p", null, "O OpenKlock é gratuito e tem o código aberto. A licença de uso está no " +
-          "arquivo LICENSE do repositório" + (repo ? ", junto com o código-fonte." : ".")),
+        h("h2", null, "Licença"),
+        h("p", null, "O OpenKlock é gratuito e tem o código-fonte público, sob a licença " +
+          "PolyForm Shield 1.0.0. Você pode usar, estudar, modificar e compartilhar, inclusive " +
+          "na sua empresa. Não pode vender o OpenKlock nem oferecer um produto que concorra " +
+          "com ele. O texto completo está no arquivo LICENSE do repositório."),
         h("p", null, "Criado e mantido por Igor Doin, pesquisador de cibersegurança."),
         h("p", { class: "pequeno fraco" }, "Versão " + v + "."),
         repo ? h("a", { class: "botao sec menor", href: repo, target: "_blank",
@@ -960,7 +985,7 @@
   // ------------------------------------------------------------------ execução
 
   function novaExecucao(id) {
-    return { id: id, mode: "", target: "", stages: [], indice: {}, findings: [], logs: [],
+    return { id: id, mode: "review", target: "", stages: [], indice: {}, findings: [], logs: [],
              tempo: [], surface: {}, stack: null, files: [], usage: {}, summary: "",
              status: "running", error: "", progress: 0, inicio: Date.now(), fim: 0,
              aba: (S.exec && S.exec.id === id && S.exec.aba) || "visao",
@@ -993,7 +1018,8 @@
                    1200);
       } else {
         e.status = "error";
-        e.error = "A conexão com o OpenKlock foi perdida.";
+        e.error = "A conexão com o OpenKlock foi perdida. Confira se ele continua " +
+                  "aberto e recarregue a página.";
         marcar("topo");
       }
     });
@@ -1103,6 +1129,14 @@
         break;
       case "end":
         e.terminou = true;
+        if (e.status === "running") {
+          // Fim sem conclusão: execução desconhecida ou interrompida ao fechar o OpenKlock.
+          e.status = "error";
+          e.error = "Esta auditoria não foi concluída. Ela não existe mais ou foi " +
+            "interrompida porque o OpenKlock foi fechado. Inicie uma nova auditoria.";
+          e.fim = Date.now();
+          marcar("topo", "etapas", "visao", "relatorio", "abas");
+        }
         break;
     }
   }
@@ -1168,8 +1202,9 @@
 
   function desenharTopoExec(e) {
     var d = e.dom;
-    d.rotulo.textContent = e.mode ? rotuloModo(e.mode) : "Execução";
-    d.titulo.textContent = e.target || "Carregando.";
+    d.rotulo.textContent = rotuloModo();
+    d.titulo.textContent = e.target ||
+      (e.terminou ? "Auditoria não encontrada" : "Carregando.");
     document.title = (e.target ? e.target + " | " : "") + "OpenKlock";
     limpar(d.estado);
     var seg = e.duracaoReal !== undefined ? e.duracaoReal
@@ -2459,6 +2494,12 @@
   }
 
   window.addEventListener("hashchange", aoMudarRota);
+  // Um arquivo solto fora da área de envio não deve fazer o navegador sair da página.
+  ["dragover", "drop"].forEach(function (t) {
+    window.addEventListener(t, function (ev) {
+      if (!(ev.target && ev.target.closest && ev.target.closest(".soltar"))) ev.preventDefault();
+    });
+  });
   S.rota = lerRota();
   carregarBase().then(desenhar, function (e) {
     desenharTopo();

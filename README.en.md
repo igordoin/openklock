@@ -4,14 +4,14 @@
 
 <p align="center">
   <b>Security audit for your project's source code.</b><br>
-  Free, open source, runs on your own computer and explains every flaw in plain language.
+  Free, source available, runs on your own computer and explains every flaw in plain language.
 </p>
 
 <p align="center">
   <a href="https://github.com/igordoin/openklock/actions/workflows/ci.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/igordoin/openklock/actions/workflows/docker.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/docker.yml/badge.svg" alt="Docker"></a>
   <a href="https://github.com/igordoin/openklock/releases"><img src="https://img.shields.io/github/v/release/igordoin/openklock?style=flat-square&color=bf4f3a&label=release" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1c2029?style=flat-square" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Shield-1c2029?style=flat-square" alt="PolyForm Shield license"></a>
 </p>
 
 <p align="center">
@@ -111,7 +111,8 @@ cd openklock
 ```
 
 On Windows the last command is `iniciar.bat`. On macOS you can also double-click
-`iniciar.command` in Finder.
+`iniciar.command` in Finder (if macOS blocks it, right-click the file and choose **Open**).
+Docker Desktop must be running.
 
 The script pulls the ready-made image, starts OpenKlock and opens the browser. To update,
 run `git pull` and the script again. To build the image from source, use
@@ -271,6 +272,18 @@ If OpenKlock helped you catch a flaw before shipping, a star helps others find i
 
 ## License
 
-[MIT](LICENSE). The automated review engine is
+OpenKlock is free and its source code is public, under the
+[PolyForm Shield 1.0.0](LICENSE) license. In short, and not as legal text:
+
+- **You may:** use it to audit your own and your company's projects, study the code,
+  modify it and share it, including inside companies and in your own commercial projects.
+- **You may not:** sell OpenKlock or offer a product or service that competes with it, or
+  with what the author offers using OpenKlock, even for free.
+- **Other uses:** write to igordoin@gmail.com.
+
+Because of that restriction, OpenKlock is "source available", not "open source" as defined
+by the Open Source Initiative. The LICENSE file is the text that applies.
+
+The automated review engine is
 [open-code-review](https://github.com/alibaba/open-code-review) (Apache-2.0), used as an
 optional external tool.

@@ -4,14 +4,14 @@
 
 <p align="center">
   <b>Auditoria de segurança do código do seu projeto.</b><br>
-  Gratuita, de código aberto, roda no seu computador e explica cada falha em português.
+  Gratuita, com o código-fonte público, roda no seu computador e explica cada falha em português.
 </p>
 
 <p align="center">
   <a href="https://github.com/igordoin/openklock/actions/workflows/ci.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/igordoin/openklock/actions/workflows/docker.yml"><img src="https://github.com/igordoin/openklock/actions/workflows/docker.yml/badge.svg" alt="Docker"></a>
   <a href="https://github.com/igordoin/openklock/releases"><img src="https://img.shields.io/github/v/release/igordoin/openklock?style=flat-square&color=bf4f3a&label=vers%C3%A3o" alt="Versão"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-1c2029?style=flat-square" alt="Licença MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-PolyForm%20Shield-1c2029?style=flat-square" alt="Licença PolyForm Shield"></a>
 </p>
 
 <p align="center">
@@ -110,7 +110,8 @@ cd openklock
 ```
 
 No Windows, o último comando é `iniciar.bat`. No macOS, também dá para clicar duas vezes
-no arquivo `iniciar.command` pelo Finder.
+no arquivo `iniciar.command` pelo Finder (se o macOS bloquear a abertura, clique com o
+botão direito no arquivo e escolha **Abrir**). O Docker Desktop precisa estar aberto.
 
 O script baixa a imagem pronta, sobe o OpenKlock e abre o navegador. A pasta `workspace/`
 do repositório fica disponível como **Pasta deste computador**. Para atualizar, rode
@@ -271,7 +272,7 @@ instalado é pulado e aparece nas limitações do relatório.
 
 | Ferramenta | O que faz | Licença |
 | --- | --- | --- |
-| Catálogo do OpenKlock | 75 verificações nas 14 categorias, calibradas para aplicações criadas com IA | MIT |
+| Catálogo do OpenKlock | 75 verificações nas 14 categorias, calibradas para aplicações criadas com IA | PolyForm Shield |
 | [Opengrep](https://github.com/opengrep/opengrep) | Análise semântica com 36 regras próprias do OpenKlock para Python, JavaScript, TypeScript, PHP, Java, Go, C# e Ruby | LGPL 2.1 |
 | [Trivy](https://github.com/aquasecurity/trivy) | Configuração insegura em Dockerfile, Terraform, Kubernetes, Helm e CloudFormation | Apache 2.0 |
 | [gitleaks](https://github.com/gitleaks/gitleaks) | Centenas de formatos de senha e chave, inclusive no histórico do git | MIT |
@@ -390,8 +391,21 @@ repositório ajuda outras pessoas a encontrá-lo.
 
 ## Licença
 
-Código aberto sob a licença [MIT](LICENSE). As ferramentas externas são executadas como
-programas separados e mantêm as próprias licenças: Opengrep (LGPL 2.1), Trivy (Apache 2.0),
-gitleaks (MIT) e open-code-review (Apache 2.0). A imagem Docker as inclui sem modificação, e
-o código de cada uma está no repositório oficial indicado em [Ferramentas usadas](#ferramentas-usadas).
-As fontes Archivo e JetBrains Mono são distribuídas sob a SIL Open Font License.
+O OpenKlock é gratuito e tem o código-fonte público, sob a licença
+[PolyForm Shield 1.0.0](LICENSE). Em resumo, não é um texto jurídico:
+
+- **Pode:** usar para auditar os seus projetos e os da sua empresa, estudar o código,
+  modificar e compartilhar, inclusive dentro de empresas e em projetos comerciais seus.
+- **Não pode:** vender o OpenKlock nem oferecer um produto ou serviço que concorra com ele
+  ou com o que o autor oferece usando o OpenKlock, mesmo de graça.
+- **Uso fora dessas condições:** fale com igordoin@gmail.com.
+
+Por ter essa restrição, o OpenKlock é "código-fonte disponível" (source available) e não
+"código aberto" no sentido da Open Source Initiative. O texto que vale é o do arquivo
+[LICENSE](LICENSE).
+
+As ferramentas externas são executadas como programas separados e mantêm as próprias
+licenças: Opengrep (LGPL 2.1), Trivy (Apache 2.0), gitleaks (MIT) e open-code-review
+(Apache 2.0). A imagem Docker as inclui sem modificação, e o código de cada uma está no
+repositório oficial indicado em [Ferramentas usadas](#ferramentas-usadas). As fontes Archivo
+e JetBrains Mono são distribuídas sob a SIL Open Font License.

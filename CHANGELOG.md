@@ -2,6 +2,36 @@
 
 O que mudou em cada versão do OpenKlock.
 
+## 1.1.1
+
+### Licença
+
+- O OpenKlock passa da licença MIT para a PolyForm Shield 1.0.0: continua gratuito e com o
+  código-fonte público, inclusive para uso em empresas, mas não pode ser vendido nem usado
+  para oferecer um produto concorrente.
+
+### Erros no uso do dia a dia
+
+- `.zip` protegido por senha, danificado ou com compressão não suportada mostra o motivo
+  e como resolver, em vez de um erro interno.
+- O tamanho do arquivo é conferido antes do envio, com a dica de tirar `node_modules`,
+  `dist`, `build` e `.git` do `.zip`. Pasta arrastada no lugar do `.zip` recebe
+  orientação própria. Um arquivo solto fora da área de envio não tira mais da página.
+- Link do repositório aceito como vem do navegador: sem `https://`, com `http://`, com
+  `www.`, com `?tab=...` ou `#readme` no final.
+- Repositório inexistente ou privado sem token, token recusado e servidor inexistente têm
+  mensagens diferentes.
+- IA fora do ar, lenta, sem crédito ou respondendo fora do formato: a auditoria deixa de
+  chamar o provedor depois de poucas falhas seguidas, termina só com as regras e registra
+  o motivo nas limitações do relatório (antes, cada arquivo esgotava as tentativas).
+- Relatório pedido durante a execução ou sem Chromium para o PDF abre uma página com a
+  explicação, e não um JSON.
+- Auditoria inexistente ou interrompida ao fechar o OpenKlock aparece como não concluída,
+  em vez de ficar em "Carregando".
+- `iniciar.sh`, `iniciar.bat` e `iniciar.command` avisam quando o Docker está instalado
+  mas fechado e quando a porta está em uso, e no Windows a janela não fecha antes de dar
+  para ler o erro.
+
 ## 1.1.0
 
 ### Instalação

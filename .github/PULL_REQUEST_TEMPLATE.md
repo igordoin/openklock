@@ -15,7 +15,7 @@ Descreva a mudança e o motivo.
 
 - [ ] `pytest` passa
 - [ ] Testado com o projeto vulnerável dos testes (`tests/fixtures/app-vulneravel`)
-- [ ] Testado contra código ou alvo próprio, ou com autorização
+- [ ] Testado contra código próprio, ou com autorização
 
 ## Conferência
 
@@ -23,3 +23,4 @@ Descreva a mudança e o motivo.
 - [ ] Texto no padrão editorial (formal, impessoal, sem travessão)
 - [ ] Entrada não confiável continua sendo tratada como dado
 - [ ] Documentação e CHANGELOG atualizados, quando a mudança aparece para quem usa
+- [ ] Li a seção "Licença das contribuições" do CONTRIBUTING.md e concordo com ela

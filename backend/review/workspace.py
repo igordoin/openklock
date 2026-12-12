@@ -34,6 +34,7 @@ import secrets
 import shutil
 import time
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -136,12 +137,19 @@ def validate_ref(ref: str) -> str:
 
 def parse_git_url(url: str) -> tuple[str, str, str]:
     """Valida a URL e devolve (url_normalizada, host, rótulo curto)."""
-    url = (url or "").strip()
+    url = (url or "").strip().strip("<>\"'")
+    # Endereço colado sem protocolo, com ?aba=... ou #âncora, ou com www.
+    if url and "://" not in url and not url.startswith("git@") \
+            and re.match(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(:\d+)?/", url):
+        url = "https://" + url
+    url = re.split(r"[?#]", url, maxsplit=1)[0].rstrip("/")
+    url = re.sub(r"^https://www\.(github\.com|gitlab\.com|bitbucket\.org)/", r"https://\1/",
+                 url, flags=re.I)
     if url.startswith("git@") or url.startswith("ssh://"):
         raise WorkspaceError("Use a URL https do repositório (o acesso por SSH não é "
                              "suportado). Para repositório privado, informe um token.")
-    if url.startswith("http://"):
-        raise WorkspaceError("Use https na URL do repositório.")
+    if url.lower().startswith("http://"):
+        url = "https://" + url[7:]
     if "@" in url.split("://", 1)[-1].split("/", 1)[0]:
         raise WorkspaceError("Não inclua usuário, senha ou token na URL. Use o campo de "
                              "token de acesso.")
@@ -234,12 +242,18 @@ async def _run(args: list[str], env: dict, cwd: Path | None = None,
     return proc.returncode or 0, o, e
 
 
-def _erro_de_clone(stderr: str) -> str:
+def _erro_de_clone(stderr: str, com_token: bool = False) -> str:
     s = stderr.lower()
-    if "authentication failed" in s or "could not read username" in s or "403" in s \
-            or "terminal prompts disabled" in s:
-        return ("O repositório exige autenticação. Informe um token de acesso com "
-                "permissão de leitura.")
+    if "could not resolve host" in s:
+        return "Não foi possível encontrar o servidor do repositório. Confira o endereço."
+    if ("authentication failed" in s or "403" in s or "401" in s
+            or "could not read username" in s or "terminal prompts disabled" in s):
+        if com_token:
+            return ("O acesso foi recusado. Confira se o endereço está certo e se o token "
+                    "de acesso está correto, não expirou e tem permissão de leitura.")
+        # O GitHub responde igual para repositório privado e para endereço inexistente.
+        return ("Repositório não encontrado ou privado. Confira o endereço. Se ele for "
+                "privado, informe um token de acesso com permissão de leitura.")
     if "remote branch" in s and "not found" in s:
         return "A branch ou tag informada não existe no repositório."
     if "not found" in s or "does not exist" in s:
@@ -328,7 +342,7 @@ async def clone(url: str, ref: str = "", token: str = "", diff_base: str = "",
                     raise WorkspaceError("A branch, tag ou commit informado não existe no "
                                          "repositório.")
         if code != 0:
-            raise WorkspaceError(_erro_de_clone(err))
+            raise WorkspaceError(_erro_de_clone(err, bool(token)))
 
         limite_mb = _int_env("OPENKLOCK_REPO_MAX_MB", 300)
         if _dir_size(dest, limite_mb * 1024 * 1024) > limite_mb * 1024 * 1024:
@@ -545,21 +559,37 @@ def extract_zip(zip_path: Path, dest: Path) -> dict:
             alvo = (base / PurePosixPath(*partes)).resolve()
             if base not in alvo.parents:
                 raise WorkspaceError("O .zip contém caminhos inválidos e foi recusado.")
+            if info.flag_bits & 0x1:
+                raise WorkspaceError("O .zip está protegido por senha. Gere o .zip de novo "
+                                     "sem senha e envie outra vez.")
             alvo.parent.mkdir(parents=True, exist_ok=True)
             # O tamanho declarado pode mentir: conta os bytes de fato extraídos.
-            with zf.open(info) as origem, open(alvo, "wb") as saida:
-                while True:
-                    bloco = origem.read(65536)
-                    if not bloco:
-                        break
-                    total += len(bloco)
-                    if total > max_bytes:
-                        raise WorkspaceError("O conteúdo do .zip passa do limite de "
-                                             "tamanho permitido.")
-                    saida.write(bloco)
+            try:
+                with zf.open(info) as origem, open(alvo, "wb") as saida:
+                    while True:
+                        bloco = origem.read(65536)
+                        if not bloco:
+                            break
+                        total += len(bloco)
+                        if total > max_bytes:
+                            raise WorkspaceError("O conteúdo do .zip passa do limite de "
+                                                 "tamanho permitido.")
+                        saida.write(bloco)
+            except WorkspaceError:
+                raise
+            except NotImplementedError:
+                raise WorkspaceError("O .zip usa um tipo de compressão que não é suportado. "
+                                     "Gere o .zip pelo próprio sistema (botão direito, "
+                                     "Compactar) e envie de novo.")
+            except (RuntimeError, zipfile.BadZipFile, zlib.error, EOFError, OSError,
+                    ValueError):
+                raise WorkspaceError("O .zip está danificado ou incompleto. Gere o arquivo "
+                                     "de novo e envie outra vez.")
             extraidos += 1
     if extraidos == 0:
-        raise WorkspaceError("O .zip não contém arquivos de código.")
+        raise WorkspaceError("O .zip não contém arquivos de código (só imagens, binários "
+                             "ou pastas como node_modules). Confira se compactou a pasta "
+                             "certa do projeto.")
     return {"files": extraidos, "skipped": ignorados, "bytes": total}
 
 

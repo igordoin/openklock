@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import logging
 import os
 import re
 import shutil
@@ -55,6 +56,8 @@ from .review import (analisadores, catalog, ocr_engine, secrets as secrets_mod, 
                      workspace)
 from .review.runner import describe_target, preview as review_preview, run_review
 from .review.workspace import WorkspaceError
+
+log = logging.getLogger("openklock")
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
@@ -349,6 +352,7 @@ async def health(request: Request):
             "git": shutil.which("git") is not None,
             "formats": report.formats_available(),
             "workspace": str(workspace.workspace_root()),
+            "upload_max_mb": _limite_envio() // (1024 * 1024),
         },
         "running": _active_runs(), "max_runs": _max_runs(),
     }
@@ -467,17 +471,26 @@ async def get_workspace():
     return await asyncio.to_thread(workspace.list_workspace)
 
 
+def _limite_envio() -> int:
+    try:
+        return max(1, int(os.getenv("OPENKLOCK_UPLOAD_MAX_MB", "100"))) * 1024 * 1024
+    except ValueError:
+        return 100 * 1024 * 1024
+
+
+def _msg_limite_envio(limite: int) -> str:
+    return (f"O arquivo passa de {limite // (1024 * 1024)} MB, que é o limite de envio. "
+            "Antes de compactar, apague pastas que não são código, como node_modules, "
+            "dist, build e .git.")
+
+
 @app.post("/api/review/upload")
 async def upload_review(request: Request):
     """Recebe um .zip no corpo da requisição (sem multipart) e extrai com proteção."""
-    try:
-        limite = int(os.getenv("OPENKLOCK_UPLOAD_MAX_MB", "100")) * 1024 * 1024
-    except ValueError:
-        limite = 100 * 1024 * 1024
+    limite = _limite_envio()
     declarado = request.headers.get("content-length", "")
     if declarado.isdigit() and int(declarado) > limite:
-        return JSONResponse({"error": "Arquivo maior que o limite de envio."},
-                            status_code=413)
+        return JSONResponse({"error": _msg_limite_envio(limite)}, status_code=413)
     uid, caminho = workspace.new_upload_path()
     total = 0
     try:
@@ -485,7 +498,7 @@ async def upload_review(request: Request):
             async for bloco in request.stream():
                 total += len(bloco)
                 if total > limite:
-                    raise WorkspaceError("Arquivo maior que o limite de envio.")
+                    raise WorkspaceError(_msg_limite_envio(limite))
                 fh.write(bloco)
         if total == 0:
             raise WorkspaceError("Nenhum arquivo recebido.")
@@ -498,6 +511,14 @@ async def upload_review(request: Request):
             pass
         return JSONResponse({"error": str(e)},
                             status_code=413 if "limite" in str(e) else 400)
+    except Exception:
+        log.exception("falha ao receber o envio")
+        try:
+            caminho.unlink()
+        except OSError:
+            pass
+        return JSONResponse({"error": "Não foi possível abrir o arquivo enviado. Gere o .zip "
+                                      "de novo e envie outra vez."}, status_code=400)
     return {"upload_id": info["id"], "name": info["name"], "files": info["files"],
             "skipped": info["skipped"], "bytes": info["bytes"]}
 
@@ -590,11 +611,24 @@ def _filename(scan: Scan, ext: str) -> str:
     return f"openklock-{alvo}-{data}.{ext}"
 
 
+def _erro_relatorio(msg: str, status: int) -> Response:
+    """O relatório abre em outra aba: o erro vem como página legível, não como JSON."""
+    import html as _html
+    corpo = ("<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\">"
+             "<title>Relatório indisponível</title><body>"
+             "<h1>Relatório indisponível</h1><p>" + _html.escape(msg) + "</p>"
+             "<p>Feche esta aba e escolha outro formato na aba Relatório.</p></body></html>")
+    return Response(corpo, status_code=status, media_type="text/html; charset=utf-8")
+
+
 @app.get("/api/scan/{scan_id}/report")
 async def scan_report(scan_id: str, format: str = "html", download: int = 0):
     scan = storage.get(scan_id)
     if not scan:
         return _not_found()
+    if getattr(scan.status, "value", scan.status) in ("queued", "running"):
+        return _erro_relatorio("A auditoria ainda está em andamento. O relatório fica "
+                               "disponível quando ela terminar.", 409)
     fmt = format.lower()
 
     def anexo(ext: str, sempre: bool = False) -> dict:
@@ -610,7 +644,11 @@ async def scan_report(scan_id: str, format: str = "html", download: int = 0):
             return Response(dados, headers=anexo("docx", True), media_type=(
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
     except RuntimeError as e:
-        return JSONResponse({"error": str(e)}, status_code=501)
+        return _erro_relatorio(str(e), 501)
+    except Exception:
+        log.exception("falha ao gerar o relatório")
+        return _erro_relatorio("Não foi possível gerar o relatório neste formato. Tente o "
+                               "HTML ou outro formato.", 500)
     if fmt in ("md", "markdown"):
         return Response(report.to_markdown(scan), media_type="text/markdown; charset=utf-8",
                         headers=anexo("md", True))

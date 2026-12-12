@@ -209,11 +209,12 @@ def test_envios_invalidos(cliente, monkeypatch):
     assert cliente.post("/api/review/upload", content=b"isto nao e um zip",
                         headers={"x-filename": "x.zip"}).status_code == 400
     assert cliente.post("/api/review/upload", content=b"").status_code == 400
-    monkeypatch.setenv("OPENKLOCK_UPLOAD_MAX_MB", "0")
-    assert cliente.post("/api/review/upload", content=b"x" * 10).status_code == 413
+    monkeypatch.setenv("OPENKLOCK_UPLOAD_MAX_MB", "1")
+    grande = cliente.post("/api/review/upload", content=b"x" * (1024 * 1024 + 1))
+    assert grande.status_code == 413 and "node_modules" in grande.json()["error"]
     assert cliente.post("/api/review", json={"source": {"kind": "upload", "upload_id": "a" * 24},
                                              "authorized": True}).status_code == 400
-    for origem in ({"kind": "git", "url": "http://github.com/a/b"},
+    for origem in ({"kind": "git", "url": "ftp://github.com/a/b"},
                    {"kind": "git", "url": "https://github.com/a/b", "ref": "--upload-pack=x"},
                    {"kind": "local", "path": "../../etc"}, {"kind": "ftp"}):
         assert cliente.post("/api/review", json={"source": origem, "authorized": True}
