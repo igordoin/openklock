@@ -146,7 +146,7 @@ Chrome or Chromium) are used when they are installed on the machine.
 3. **Read the result.** The dashboard shows the risk level, what to fix first and every
    flaw explained. The report is one click away.
 
-Without AI, auditing OWASP Juice Shop (about 1,200 files) takes about 10 seconds. The images
+Without AI, auditing OWASP Juice Shop (about 1,200 files) takes about 20 seconds. The images
 on this page come from that audit, a deliberately vulnerable application maintained by OWASP
 for training.
 

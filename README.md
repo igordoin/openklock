@@ -148,7 +148,7 @@ geração de PDF (pelo Chrome ou Chromium) entram quando estão instalados na m�
    falha explicada. O relatório sai com um clique em **Baixar o relatório**.
 
 Sem IA, a auditoria do OWASP Juice Shop, com cerca de 1.200 arquivos, termina em cerca de
-10 segundos. As imagens desta página são dessa auditoria, feita sem IA sobre o código
+20 segundos. As imagens desta página são dessa auditoria, feita sem IA sobre o código
 publicado do projeto, uma aplicação vulnerável de propósito mantida pela OWASP para
 treinamento.
 
