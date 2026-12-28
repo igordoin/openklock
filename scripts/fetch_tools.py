@@ -45,7 +45,7 @@ TOOLS = [
     # Análise semântica de código, com as regras do OpenKlock. LGPL 2.1. O arquivo da
     # release já é o próprio executável.
     {"name": "opengrep", "repo": "opengrep/opengrep",
-     "templates": ["opengrep_manylinux_{t}"],
+     "templates": ["opengrep_linux_{t}", "opengrep_manylinux_{t}"],
      "nomes_arq": {"amd64": "x86", "arm64": "aarch64"}},
 ]
 

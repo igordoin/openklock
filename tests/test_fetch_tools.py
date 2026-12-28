@@ -104,3 +104,11 @@ def test_instala_com_checksum_correto_e_nome_alternativo(tmp_path, monkeypatch):
     assert "checksum conferido" in ft.instalar(httpx, tmp_path, "amd64")
     instalado = tmp_path / "httpx-toolkit"
     assert instalado.read_bytes() == elf and instalado.stat().st_mode & 0o111
+
+
+def test_nome_atual_do_opengrep_esta_nos_modelos():
+    """A partir da 2.2.0, a release do Opengrep chama o binário de opengrep_linux_<arq>."""
+    og = next(t for t in ft.TOOLS if t["name"] == "opengrep")
+    nomes = [m.format(v="2.2.0", a="amd64", x="x64", t=og["nomes_arq"]["amd64"])
+             for m in og["templates"]]
+    assert "opengrep_linux_x86" in nomes
