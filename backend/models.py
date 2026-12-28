@@ -115,6 +115,9 @@ class Finding(BaseModel):
     checks: dict = Field(default_factory=dict)
     validation: dict = Field(default_factory=dict)
 
+    # Situação informada por quem usa a ferramenta: "" (em aberto), "corrigido" ou "falso".
+    triage: str = ""
+
     # Enriquecimento (preenchido depois, em enrichment.py).
     epss: Optional[float] = None       # 0..1, probabilidade de exploração
     kev: bool = False                  # está na lista de exploração ativa da CISA

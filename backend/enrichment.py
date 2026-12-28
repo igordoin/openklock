@@ -6,7 +6,7 @@ Cada CVE recebe três sinais externos:
   - exploit_public: existe PoC público conhecido
 
 A partir disso, calcula-se um risk_score (0..100) que ordena os achados por risco real,
-não só pela nota CVSS. É esse score que a tela usa na aba "Prioridade de correção".
+não só pela nota CVSS. É esse score que a tela e o plano de correção usam.
 
 As consultas de rede são best-effort: se a internet falhar ou a API mudar, o enriquecimento
 é pulado e o scan segue com a priorização baseada em severidade e CVSS.

@@ -2,6 +2,42 @@
 
 O que mudou em cada versão do OpenKlock.
 
+## 1.3.0
+
+### Interface nova
+
+- Menu lateral no lugar das nove abas, com as seções da auditoria agrupadas em Resultado e
+  Projeto. O botão voltar do navegador funciona entre as seções.
+- **Plano de correção** na visão geral: os achados viram poucas tarefas, na ordem de fazer, com
+  horas estimadas, prompt por tarefa e um prompt com o plano inteiro.
+- **Achados lado a lado:** lista à esquerda e detalhe à direita, com busca, filtros e setas do
+  teclado. Bibliotecas ficam em uma tabela própria, com um prompt para atualizar todas.
+- **Já corrigi** e **Alarme falso** em cada achado. As marcações atualizam o plano e o
+  relatório e podem ser desfeitas.
+- **Pasta do projeto:** dá para arrastar ou escolher a pasta, sem compactar antes.
+- **Andamento** em poucas fases, com estimativa do tempo restante. As etapas detalhadas ficam em
+  Registro da auditoria.
+- Versão para celular com barra de navegação própria.
+- A troca entre visão executiva e técnica saiu: os números técnicos (CVSS, OWASP, CWE) ficam no
+  fim da visão geral.
+
+### Relatório
+
+- PDF e HTML redesenhados: capa de página inteira, conteúdo com links, nota de risco, plano de
+  correção e trecho de código com a linha da falha destacada.
+- **Resumo executivo** em PDF, de uma ou duas páginas.
+- Bibliotecas vulneráveis em uma tabela única. O relatório do OWASP Juice Shop passou de 78
+  para 34 páginas.
+- Word com capa, plano, larguras de coluna corretas e página A4.
+- CSV com a coluna `situacao`.
+
+### Correções
+
+- O corpo de uma chave privada podia aparecer no trecho exibido e no texto enviado à IA quando a
+  chave estava no código. Agora só o cabeçalho aparece.
+- A falta de lockfile deixou de ser contada como biblioteca vulnerável.
+- Numeração das recomendações no Word não continua mais de uma falha para a outra.
+
 ## 1.2.0
 
 ### Validação em camadas

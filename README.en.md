@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/demo.gif" alt="Real audit of OWASP Juice Shop: upload, live stages, dashboard, finding and report" width="100%">
+  <img src="docs/img/demo.gif" alt="Real audit of OWASP Juice Shop: picking the folder, progress, fixing plan, findings and report" width="100%">
 </p>
 
 You hand over the code. OpenKlock points out the security flaws with file and line, explains
@@ -42,11 +42,12 @@ applications with AI assistants such as Lovable, Cursor, v0, Bolt and Replit.
 | --- | --- |
 | **14 flaw categories** | 75 checks tuned for web applications, plus secrets left in the code and libraries with known vulnerabilities |
 | **Layered validation** | Every finding is checked against the code (file, line and excerpt) and, with AI, challenged by an independent second read that tries to disprove it before it reaches you |
+| **Fixing plan** | Dozens of findings become a few tasks, in the order to do them, with estimated hours and a ready-made prompt for each |
 | **Every flaw explained** | Code excerpt, impact, how to fix it and a note for beginners |
 | **Project map and threat model** | Entry points, trust boundaries, what each layer reviewed, and a STRIDE draft linked to the findings |
 | **Fix prompt** | One click copies a ready-made request for Lovable, Cursor, v0, Bolt, Claude or ChatGPT to fix the flaw |
 | **Compare audits** | Shows what was fixed, what is new and what remains since the last audit |
-| **Professional report** | PDF, Word, HTML, Markdown, SARIF, CSV and findings.json |
+| **Professional report** | Full report and executive summary in PDF, plus Word, HTML, Markdown, SARIF, CSV and findings.json |
 | **AI is optional** | Works without AI at no cost. With your own key, every lead is confirmed by reading the code |
 | **Your code stays with you** | Runs on your machine, listens only on localhost, and the code is deleted when the audit ends |
 | **Also a skill** | The same methodology inside Claude Code, Cursor, Codex and other coding assistants |
@@ -87,7 +88,7 @@ docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data gh
 <details>
 <summary><b>Audit a folder on your computer</b></summary>
 
-The simplest way is to upload the project as a .zip. To let OpenKlock see a folder
+The simplest way is to drag the project folder onto the screen. To let OpenKlock see a folder
 directly, mount the folder that holds your projects when creating the container. It is
 mounted read only: OpenKlock never changes your code.
 
@@ -101,7 +102,7 @@ docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data `
   -v "${PWD}:/workspace:ro" ghcr.io/igordoin/openklock
 ```
 
-Then pick **Pasta deste computador** (folder on this computer) on the new audit screen.
+Then open **Mais opções** (more options) on the new audit screen and tick the workspace folder.
 
 </details>
 
@@ -143,14 +144,15 @@ Chrome or Chromium) are used when they are installed on the machine.
 
 ## How to use
 
-<img src="docs/img/inicio.png" alt="New audit screen: upload a .zip, paste a GitHub link or pick a folder, then start" width="100%">
+<img src="docs/img/inicio.png" alt="New audit screen: drag the project folder or a .zip, or paste the repository link" width="100%">
 
-1. **Send the code.** Drag the project's .zip onto the screen (up to 100 MB), paste the
-   repository link (GitHub, GitLab or Bitbucket) or pick a folder on your computer.
+1. **Send the code.** Drag the project folder or a .zip onto the screen (up to 100 MB), or paste
+   the repository link (GitHub, GitLab or Bitbucket). With a folder, the browser leaves out
+   libraries, images and build output before handing it to OpenKlock on your machine.
 2. **Confirm and start.** Confirm that the code is yours or that you are authorized, then
-   click **Iniciar auditoria**. The stages show up live.
-3. **Read the result.** The dashboard shows the risk level, what to fix first and every
-   flaw explained. The report is one click away.
+   click **Iniciar auditoria**. The screen shows the steps and the time left.
+3. **Read the result.** The overview shows the risk level and the fixing plan, and the
+   report is one click away.
 
 Without AI, auditing OWASP Juice Shop (about 1,200 files) takes about 20 seconds. The images
 on this page come from that audit, a deliberately vulnerable application maintained by OWASP
@@ -160,20 +162,25 @@ To leave folders out of the audit (training material, examples, vendored code), 
 `.openklockignore` file to the project root, in the same format as `.gitignore`. Test
 folders are already handled: only confirmed secrets produce findings there.
 
-### Dashboard
+### Overview and fixing plan
 
-Every audit opens a dashboard with two readings of the same result: an **executive view**
-(risk level based only on confirmed flaws, severity breakdown, estimated fixing effort and
-what to fix first) and a **technical view** (findings by category, CVSS distribution, OWASP
-Top 10, most frequent CWE and files with the most findings).
+<img src="docs/img/painel.png" alt="Overview: risk score, severity breakdown and a fixing plan with four tasks" width="100%">
 
-<img src="docs/img/painel-executivo.png" alt="Executive view: risk level, severity, fixing effort and what to fix first" width="100%">
+The risk score (0 to 100) counts only confirmed flaws. Right below it, the **fixing plan**
+groups the findings: libraries are updated together, exposed credentials are rotated together
+and leads become one review task. In Juice Shop, 42 findings become four tasks. Technical
+numbers (CVSS, OWASP Top 10, CWE, files) are one click below.
 
-<img src="docs/img/painel-tecnico.png" alt="Technical view: categories, CVSS, OWASP Top 10, CWE and files" width="100%">
+<img src="docs/img/achado.png" alt="Findings: list on the left, code excerpt, explanation and fix on the right" width="100%">
 
-Each finding has file and line, the code excerpt, severity, CVSS 3.1, CWE, OWASP, impact,
-recommendation, a note for beginners and a record of how it was validated. Unconfirmed
-leads are marked as probable and kept apart from confirmed flaws.
+Findings are read side by side: list on the left, detail on the right, with the excerpt, what
+happens, how to fix it, impact, a note for beginners and how it was validated. **Já corrigi**
+(already fixed) and **Alarme falso** (false alarm) update the plan and the report, and both can
+be undone. Vulnerable libraries have their own table, with a single prompt to update them all.
+
+<img src="docs/img/bibliotecas.png" alt="Libraries table with current version, target version, severity and number of advisories" width="100%">
+
+<img src="docs/img/celular.png" alt="Overview, findings list and detail on a phone" width="100%">
 
 ## How each finding is validated
 
@@ -191,11 +198,9 @@ reaches the report, it goes through layers that try to prove it wrong:
    for the validation, protection or context that would make it false. The verdict is
    kept, needs validation (with the missing fact) or dropped (with the reason).
 
-<img src="docs/img/achado.png" alt="Open finding: lead notice, classification, how it was validated and vulnerable excerpt" width="100%">
-
 Before hunting, OpenKlock maps the project: entry points (routes, server actions, edge
 functions, webhooks) with login hints, sensitive components and trust boundaries. The
-**Mapa e cobertura** tab also shows what each layer reviewed and what was left out.
+**Mapa e cobertura** section also shows what each layer reviewed and what was left out.
 
 <img src="docs/img/mapa.png" alt="Project map and coverage" width="100%">
 
@@ -209,19 +214,17 @@ check. It is exported as Markdown and added to the report as an appendix.
 
 Every finding has a **Copiar prompt de correção** (copy fix prompt) button. It builds the
 request with file, line, code excerpt, the problem and what to change, plus rules so the AI
-tool does not break the rest of the app. Secrets are never included. The findings list also
-offers a single prompt for all filtered findings, in priority order.
+tool does not break the rest of the app. Secrets are never included. Each task of the fixing
+plan has its own prompt, and one button copies the whole plan in order.
 
-<img src="docs/img/prompt.png" alt="Copy fix prompt button and the generated prompt" width="100%">
-
-When the same project is audited again, the dashboard compares it with the previous audit:
+When the same project is audited again, the overview compares it with the previous audit:
 how many flaws were fixed, how many are new and how many remain.
 
 <img src="docs/img/comparacao.png" alt="Comparison with the previous audit" width="100%">
 
 ## Connect an AI
 
-AI is optional and the key is always yours. In the **Configurações** tab, choose the
+AI is optional and the key is always yours. In **Configurações**, choose the
 provider, paste the key and click **Testar e conectar**. The key lives only in process
 memory: it is never written to disk or logs and is gone after a restart.
 
@@ -282,7 +285,7 @@ setting.
 ## Benchmark
 
 Full results are in [docs/desempenho.md](docs/desempenho.md) (Portuguese) and anyone can
-reproduce them with `python scripts/benchmark.py`. Version 1.2.0, without AI:
+reproduce them with `python scripts/benchmark.py`. Version 1.3.0, without AI:
 
 | Measurement | Result |
 | --- | --- |

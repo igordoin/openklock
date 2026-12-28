@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="robots" content="noindex">
 <title>OpenKlock</title>
@@ -11,20 +11,19 @@
 </head>
 <body>
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
-<header class="topo">
-  <div class="largura">
+<div class="app">
+  <aside class="lateral">
     <a class="marca" href="#/">Open<b>Klock</b></a>
-    <span class="versao" id="versao"></span>
-    <nav id="nav" aria-label="Seções"></nav>
-    <div class="topo-ia" id="topo-ia"></div>
-  </div>
-</header>
-<main id="conteudo" class="largura" tabindex="-1">
-  <noscript><p class="aviso">O OpenKlock precisa de JavaScript para exibir a interface.</p></noscript>
-</main>
-<footer class="rodape">
-  <div class="largura" id="rodape"></div>
-</footer>
+    <div id="nav-nova"></div>
+    <nav id="nav-exec" aria-label="Seções da auditoria"></nav>
+    <nav id="nav" aria-label="Menu geral"></nav>
+    <div class="lateral-pe" id="rodape"></div>
+  </aside>
+  <main id="conteudo" tabindex="-1">
+    <noscript><p class="aviso">O OpenKlock precisa de JavaScript para exibir a interface.</p></noscript>
+  </main>
+</div>
+<nav class="barra-celular" id="barra-celular" aria-label="Navegação"></nav>
 <script src="/static/app.js" defer></script>
 </body>
 </html>

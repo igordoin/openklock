@@ -12,8 +12,10 @@ Rotas principais:
   POST /api/review/preview            mostra o que seria lido, sem gastar tokens
   GET  /api/scans, /api/scan/{id}     histórico e estado de uma execução
   POST /api/scan/{id}/cancel          cancela
-  GET  /api/scan/{id}/report          relatório (?format=html|pdf|docx|md|json|sarif|csv|ameacas)
+  GET  /api/scan/{id}/report          relatório (?format=html|pdf|executivo|docx|md|json|
+                                      sarif|csv|ameacas)
   POST /api/scan/{id}/baseline        marca um achado como falso positivo
+  POST /api/scan/{id}/triage          informa que um achado foi corrigido ou é alarme falso
   POST /api/ai/chat                   assistente
   WS   /ws/scan/{id}                  eventos (reenviados desde o início a cada conexão)
 
@@ -45,7 +47,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import REPO_URL, __version__, ai_config, auth, baseline, report, storage
+from . import REPO_URL, __version__, ai_config, auth, baseline, plano, report, storage
 from .ai import AI
 from .llm import LLM, LLMError
 from .models import (
@@ -353,6 +355,10 @@ async def health(request: Request):
             "formats": report.formats_available(),
             "workspace": str(workspace.workspace_root()),
             "upload_max_mb": _limite_envio() // (1024 * 1024),
+            # O navegador usa estas listas ao compactar uma pasta arrastada, para não
+            # enviar o que a auditoria ignoraria de qualquer forma.
+            "ignored_dirs": sorted(workspace.IGNORED_DIRS),
+            "binary_ext": sorted(workspace.BINARY_EXT),
         },
         "running": _active_runs(), "max_runs": _max_runs(),
     }
@@ -581,7 +587,9 @@ async def list_scans():
 @app.get("/api/scan/{scan_id}")
 async def get_scan(scan_id: str):
     scan = storage.get(scan_id)
-    return scan.model_dump() if scan else _not_found()
+    if not scan:
+        return _not_found()
+    return scan.model_dump() | {"plan": plano.montar(scan.findings)}
 
 
 @app.delete("/api/scan/{scan_id}")
@@ -617,7 +625,7 @@ def _erro_relatorio(msg: str, status: int) -> Response:
     corpo = ("<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\">"
              "<title>Relatório indisponível</title><body>"
              "<h1>Relatório indisponível</h1><p>" + _html.escape(msg) + "</p>"
-             "<p>Feche esta aba e escolha outro formato na aba Relatório.</p></body></html>")
+             "<p>Feche esta aba e escolha outro formato na seção Relatório.</p></body></html>")
     return Response(corpo, status_code=status, media_type="text/html; charset=utf-8")
 
 
@@ -639,6 +647,10 @@ async def scan_report(scan_id: str, format: str = "html", download: int = 0):
         if fmt == "pdf":
             return Response(await report.to_pdf(scan), media_type="application/pdf",
                             headers=anexo("pdf"))
+        if fmt == "executivo":
+            return Response(await report.to_pdf(scan, resumo=True),
+                            media_type="application/pdf",
+                            headers=anexo("resumo-executivo.pdf"))
         if fmt == "docx":
             dados = await asyncio.to_thread(report.to_docx, scan)
             return Response(dados, headers=anexo("docx", True), media_type=(
@@ -682,6 +694,39 @@ async def mark_baseline(scan_id: str, req: FindingRequest):
             baseline.add(scan.target, f)
             return {"suppressed": baseline.fingerprint(f)}
     return JSONResponse({"error": "Achado não encontrado."}, status_code=404)
+
+
+class TriageRequest(BaseModel):
+    finding_id: str = Field(max_length=40)
+    status: str = Field(default="", max_length=12)      # "" | corrigido | falso
+
+
+@app.post("/api/scan/{scan_id}/triage")
+async def set_triage(scan_id: str, req: TriageRequest):
+    """Guarda a situação de um achado informada por quem usa a ferramenta.
+
+    O alarme falso também entra na lista do projeto e não volta nas próximas auditorias.
+    """
+    scan = storage.get(scan_id)
+    if not scan:
+        return _not_found()
+    if req.status not in ("", "corrigido", "falso"):
+        return JSONResponse({"error": "Situação inválida."}, status_code=400)
+    if getattr(scan.status, "value", scan.status) in ("queued", "running"):
+        return JSONResponse({"error": "A auditoria ainda está em andamento."},
+                            status_code=409)
+    achado = next((f for f in scan.findings if f.id == req.finding_id), None)
+    if achado is None:
+        return JSONResponse({"error": "Achado não encontrado."}, status_code=404)
+    if req.status == "falso":
+        baseline.add(scan.target, achado)
+    elif achado.triage == "falso":
+        baseline.remove(scan.target, baseline.fingerprint(achado))
+    achado.triage = req.status
+    storage.put(scan)
+    storage.persist(scan, storage.load_events(scan_id))
+    return {"finding_id": achado.id, "status": achado.triage,
+            "plan": plano.montar(scan.findings)}
 
 
 @app.post("/api/ai/chat")

@@ -38,7 +38,8 @@ os testes e não faz parte do produto. Para ver a tela com ele, copie a pasta pa
 | `backend/review/llm_review.py` | Leitura do código pela IA |
 | `backend/review/triage.py` | Consolidação dos achados |
 | `backend/review/workspace.py` | Clone, pasta local, arquivo .zip e inventário de arquivos |
-| `backend/report.py`, `backend/findings_json.py` | Relatório |
+| `backend/report.py`, `backend/report_html.py`, `backend/findings_json.py` | Relatório |
+| `backend/plano.py` | Plano de correção |
 | `backend/main.py` | API e proteções de acesso |
 | `frontend/` | Interface |
 | `tests/` | Testes |

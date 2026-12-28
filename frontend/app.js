@@ -37,13 +37,6 @@
   function num(n) { return Number(n || 0).toLocaleString("pt-BR"); }
   function plural(n, um, varios) { return num(n) + " " + (n === 1 ? um : varios); }
 
-  function duracao(seg) {
-    seg = Math.max(0, Math.round(seg));
-    if (seg < 60) return seg + " s";
-    var m = Math.floor(seg / 60), s = seg % 60;
-    return m + " min" + (s ? " " + s + " s" : "");
-  }
-
   function relogio(seg) {
     seg = Math.max(0, Math.floor(seg));
     var m = Math.floor(seg / 60), s = seg % 60;
@@ -116,7 +109,7 @@
   // Página estática com a gravação de uma auditoria real (scripts/gravar_auditoria.py).
   // Não há servidor: ela mostra a execução gravada e não inicia execuções novas.
   function apiEstatica(caminho, o) {
-    var d = ESTATICO, metodo = o.method || "GET";
+    var d = ESTATICO;
     var aviso = "Esta página mostra uma auditoria gravada e não roda auditorias novas. " +
                 "Para auditar o seu código, rode o OpenKlock no seu computador.";
     return new Promise(function (ok, falha) {
@@ -171,16 +164,25 @@
 
   // -------------------------------------------------------------------- rotas
 
-  var ROTAS = [["inicio", "Nova auditoria", "nova"],
-               ["execucoes", "Histórico", "lista"],
-               ["ia", "Configurações", "ajustes"],
+  // Seções de uma auditoria, na ordem do menu lateral.
+  var SECOES = [
+    ["Resultado", [["visao", "Visão geral"], ["achados", "Achados"], ["ameacas", "Ameaças"],
+                   ["relatorio", "Relatório"]]],
+    ["Projeto", [["mapa", "Mapa e cobertura"], ["arquivos", "Arquivos"],
+                 ["registro", "Registro da auditoria"]]]];
+  var TITULOS = { assistente: "Assistente" };
+  SECOES.forEach(function (g) { g[1].forEach(function (s) { TITULOS[s[0]] = s[1]; }); });
+  TITULOS.ameacas = "Modelo de ameaças";
+  var TELAS = [["execucoes", "Histórico", "lista"], ["ia", "Configurações", "ajustes"],
                ["sobre", "Sobre", "sobre"]];
 
-  // Endereço de uma tela. A interface local usa "#/tela/id". A página gravada usa
-  // "#tela-id", o único formato que alguns serviços de hospedagem repassam à página.
-  function rota(nome, arg) {
-    if (ESTATICO) return "#" + nome + (arg ? "-" + arg : "");
-    return "#/" + (nome === "inicio" ? "" : nome) + (arg ? "/" + arg : "");
+  // Endereço de uma tela. A interface local usa "#/tela/id/seção". A página gravada usa
+  // "#tela-id-seção", o único formato que alguns serviços de hospedagem repassam à página.
+  function rota(nome, arg, secao) {
+    var sep = ESTATICO ? "-" : "/";
+    var fim = (arg ? sep + arg : "") + (secao && secao !== "visao" ? sep + secao : "");
+    if (ESTATICO) return "#" + nome + fim;
+    return "#/" + (nome === "inicio" ? "" : nome) + fim;
   }
 
   function lerRota() {
@@ -189,58 +191,103 @@
     if (["inicio", "auditar", "execucoes", "execucao", "ia", "sobre"].indexOf(nome) < 0) {
       nome = "inicio";
     }
-    return { nome: nome, arg: (partes[1] || "").replace(/[^a-z0-9]/gi, "") };
+    return { nome: nome, arg: (partes[1] || "").replace(/[^a-z0-9]/gi, ""),
+             secao: TITULOS[partes[2]] ? partes[2] : "visao" };
   }
 
-  function ir(nome, arg) {
-    var hash = rota(nome, arg);
+  function ir(nome, arg, secao) {
+    var hash = rota(nome, arg, secao);
     if (location.hash === hash) aoMudarRota(); else location.hash = hash;
   }
+
+  // Troca de seção dentro da auditoria aberta. Passa pelo endereço, para o botão voltar do
+  // navegador funcionar entre as seções.
+  function abrirSecao(e, secao) { e.aba = secao; ir("execucao", e.id, secao); }
 
   function aoMudarRota() {
     // O atalho "Ir para o conteúdo" muda a âncora, mas não é uma troca de tela.
     if (location.hash === "#conteudo") return;
-    var nova = lerRota();
-    if (S.rota.nome === "execucao" && (nova.nome !== "execucao" || nova.arg !== S.rota.arg)) {
-      encerrarExecucao();
-    }
+    var nova = lerRota(), mesma = S.rota.nome === "execucao" && nova.nome === "execucao" &&
+      nova.arg === S.rota.arg && S.exec && S.exec.dom;
+    if (S.rota.nome === "execucao" && !mesma) encerrarExecucao();
     S.rota = nova;
-    desenhar();
+    if (mesma) {
+      S.exec.aba = nova.secao;
+      marcar("topo", "abas", nova.secao);
+    } else {
+      desenhar();
+    }
     window.scrollTo(0, 0);
   }
 
+  // Menu lateral, igual em todas as telas. Com uma auditoria aberta, mostra as seções dela.
   function desenharTopo() {
+    var tela = S.rota.nome === "auditar" ? "inicio" : S.rota.nome;
+    var e = tela === "execucao" ? S.exec : null;
+    var nova = limpar(document.getElementById("nav-nova"));
+    nova.appendChild(h("a", { href: rota("inicio"), class: "nova-auditoria",
+                              "aria-current": tela === "inicio" ? "page" : null },
+                       icone("nova"), "Nova auditoria"));
+    var secoes = limpar(document.getElementById("nav-exec"));
+    secoes.hidden = !e;
+    if (e) {
+      SECOES.forEach(function (g) {
+        var grupo = h("div", { class: "grupo" }, h("span", { class: "grupo-nome" }, g[0]));
+        g[1].forEach(function (s) {
+          var n = contagemSecao(e, s[0]);
+          grupo.appendChild(h("a", { href: rota("execucao", e.id, s[0]),
+                                     "aria-current": e.aba === s[0] ? "page" : null },
+                              s[1], n ? h("span", { class: "cont" }, num(n)) : null));
+        });
+        secoes.appendChild(grupo);
+      });
+    }
     var nav = limpar(document.getElementById("nav"));
-    // Na tela de uma auditoria nenhum item do menu fica aceso: o caminho de volta ao
-    // histórico aparece acima do título da auditoria.
-    var atual = S.rota.nome === "auditar" ? "inicio"
-      : (S.rota.nome === "execucao" ? "" : S.rota.nome);
-    ROTAS.forEach(function (r) {
-      nav.appendChild(h("a", { href: rota(r[0]),
-                               "aria-current": r[0] === atual ? "page" : null },
-                        icone(r[2]), r[1]));
+    TELAS.forEach(function (r) {
+      nav.appendChild(h("a", { href: rota(r[0]), "aria-current": r[0] === tela ? "page" : null },
+                        r[1]));
     });
     var marca = document.querySelector(".marca");
     if (marca) marca.setAttribute("href", rota("inicio"));
-    var ia = limpar(document.getElementById("topo-ia"));
-    if (S.saude && S.saude.ai) {
-      var txt = S.saude.ai.configured
-        ? "IA ligada: " + (S.saude.ai.model || S.saude.ai.provider) : "IA desligada";
-      ia.appendChild(h("a", { href: rota("ia"),
-                              class: "link" + (S.saude.ai.configured ? " ligada" : "") }, txt));
-    }
-    var ver = document.getElementById("versao");
-    if (ver) ver.textContent = S.saude && S.saude.version ? "v" + S.saude.version : "";
     var pe = limpar(document.getElementById("rodape"));
-    var v = S.saude ? S.saude.version : "";
-    pe.appendChild(h("span", null, "OpenKlock" + (v ? " " + v : "") +
-                     ", criado por Igor Doin, pesquisador de cibersegurança."));
-    if (S.meta && /^https:\/\/github\.com\//.test(S.meta.repo || "")) {
-      pe.appendChild(h("a", { href: S.meta.repo, rel: "noopener noreferrer",
-                              target: "_blank" }, "Código no GitHub"));
+    var sa = S.saude || {}, v = sa.version || "";
+    if (sa.ai) {
+      pe.appendChild(h("a", { href: rota("ia") }, sa.ai.configured
+        ? "IA ligada: " + (sa.ai.model || sa.ai.provider) : "IA desligada"));
     }
-    pe.appendChild(h("span", null, "Use apenas em código e sistemas próprios ou com " +
-                     "autorização."));
+    pe.appendChild(h("span", null, "OpenKlock" + (v ? " " + v : "") + ", por Igor Doin"));
+    desenharBarraCelular(tela, e);
+  }
+
+  function contagemSecao(e, secao) {
+    if (secao === "achados") return e.findings.length;
+    if (secao === "ameacas") {
+      var t = dadoExec(e, "threat_model");
+      return t && t.ameacas ? t.ameacas.length : 0;
+    }
+    return 0;
+  }
+
+  // No celular, o menu lateral vira uma barra no pé da tela.
+  function desenharBarraCelular(tela, e) {
+    var barra = limpar(document.getElementById("barra-celular"));
+    function item(nome, ic, href, ativo) {
+      barra.appendChild(h("a", { href: href, "aria-current": ativo ? "page" : null },
+                          icone(ic), nome));
+    }
+    if (e) {
+      item("Resumo", "barras", rota("execucao", e.id), e.aba === "visao");
+      item("Achados", "lista", rota("execucao", e.id, "achados"), e.aba === "achados");
+      item("Projeto", "pasta", rota("execucao", e.id, "mapa"),
+           ["mapa", "arquivos", "registro", "ameacas"].indexOf(e.aba) >= 0);
+      item("Relatório", "folha", rota("execucao", e.id, "relatorio"), e.aba === "relatorio");
+      item("Histórico", "relogio", rota("execucoes"), false);
+      return;
+    }
+    item("Nova", "nova", rota("inicio"), tela === "inicio");
+    item("Histórico", "relogio", rota("execucoes"), tela === "execucoes");
+    item("Ajustes", "ajustes", rota("ia"), tela === "ia");
+    item("Sobre", "sobre", rota("sobre"), tela === "sobre");
   }
 
   function desenhar() {
@@ -249,7 +296,7 @@
     if (S.precisaToken) { limpar(main).appendChild(telaToken()); return; }
     if (!S.saude) { limpar(main).appendChild(h("p", { class: "sub" }, "Carregando.")); return; }
     var r = S.rota.nome;
-    if (r === "execucao") { telaExecucao(main); return; }
+    if (r === "execucao") { telaExecucao(); return; }
     limpar(main);
     if (ESTATICO) {
       main.appendChild(h("p", { class: "aviso" },
@@ -295,7 +342,7 @@
   function estadoInstalacao() {
     var sa = S.saude || {}, rev = sa.review || {}, ia = sa.ai || {}, meta = S.meta || {};
     var formatos = (rev.formats || []).map(function (x) {
-      return x === "findings.json" ? "JSON" : (x === "markdown" ? "Markdown" : x.toUpperCase());
+      return x === "findings.json" ? "JSON" : (/^markdown$/i.test(x) ? "Markdown" : x.toUpperCase());
     });
     // [estado, título, explicação]; estado: ok, opcional ou atencao
     var itens = [
@@ -459,8 +506,6 @@
     return painel;
   }
 
-  function rotuloModo() { return "Auditoria de código"; }
-
   function rotuloEstado(s) {
     return { queued: "na fila", running: "em andamento", done: "concluída", error: "erro",
              cancelled: "cancelada" }[s] || s;
@@ -492,15 +537,6 @@
             "OPENKLOCK_DB (a configuração do Docker já faz isso).")), corpo);
   }
 
-  function avisar(mensagem) {
-    var main = document.getElementById("conteudo");
-    var antigo = main.querySelector(".aviso-topo");
-    if (antigo) main.removeChild(antigo);
-    main.insertBefore(h("p", { class: "aviso erro aviso-topo", role: "alert" }, mensagem),
-                      main.firstChild);
-    window.scrollTo(0, 0);
-  }
-
   // ------------------------------------------------------------ auditar código
 
   function grupoEscolhas(nome, opcoes, atual, aoMudar) {
@@ -527,7 +563,11 @@
     escudo: ["M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z",
              "M8.8 12.2l2.2 2.2 4.4-4.6"],
     ok: ["c12 12 9", "M8.2 12.3l2.6 2.6 5-5.2"],
-    sobre: ["c12 12 9", "M12 11v5.5", "M12 7.6h.01"]
+    sobre: ["c12 12 9", "M12 11v5.5", "M12 7.6h.01"],
+    certo: ["M5 12.5l4.5 4.5L19 7.5"], cima: ["M7 14l5-5 5 5"], baixo: ["M7 10l5 5 5-5"],
+    barras: ["M5 19v-7", "M12 19V5", "M19 19v-5"], relogio: ["c12 12 8.5", "M12 7.5V12l3 2"],
+    folha: ["M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5A1.5 1.5 0 0 1 7.5 3.5z",
+            "M9 12h6", "M9 16h4"]
   };
 
   function icone(nome) {
@@ -545,104 +585,309 @@
     return el;
   }
 
-  // Lista de auditorias em cartões: alvo, achados por severidade, estado e data.
+  // Lista de auditorias: projeto, contagem por gravidade, situação e data.
   function listaAuditorias(itens) {
     if (!itens || !itens.length) {
-      return h("p", { class: "vazio sub" }, "Nenhuma auditoria ainda. As auditorias feitas " +
+      return h("p", { class: "vazio" }, "Nenhuma auditoria ainda. As auditorias feitas " +
                "neste computador aparecem aqui.");
     }
-    var lista = h("div", { class: "recentes-lista" });
+    var lista = h("div", { class: "recentes" });
     itens.forEach(function (x) {
+      var total = SEVS.reduce(function (a, s) { return a + ((x.counts || {})[s] || 0); }, 0);
+      var pior = SEVS.filter(function (s) { return (x.counts || {})[s]; })[0];
       lista.appendChild(h("a", { class: "recente", href: rota("execucao", x.id) },
-        h("span", null, h("b", null, x.target),
-          h("small", null, rotuloEstado(x.status) + ", " + quando(x.created_at))),
-        resumoSeveridades(x.counts),
-        h("span", { class: "botao sec menor" }, "Ver resultado")));
+        h("span", { class: "nome" }, h("b", null, x.target),
+          h("small", null, x.status === "done" ? quandoTexto(x.created_at)
+            : rotuloEstado(x.status) + ", " + quandoTexto(x.created_at))),
+        x.status !== "done" ? null : h("span", { class: "resultado" }, total
+          ? [h("span", null, plural(total, "achado", "achados")), ", ",
+             h("span", { class: "sev " + pior }, porGravidade(x.counts))]
+          : "nenhum achado")));
     });
     return lista;
   }
 
+  var FEM = { critical: ["crítica", "críticas"], high: ["alta", "altas"],
+              medium: ["média", "médias"], low: ["baixa", "baixas"],
+              info: ["informativa", "informativas"] };
+
+  // A gravidade mais alta presente: "9 críticas".
+  function porGravidade(counts) {
+    var s = SEVS.filter(function (k) { return (counts || {})[k]; })[0];
+    return s ? plural(counts[s], FEM[s][0], FEM[s][1]) : "";
+  }
+
+  // "hoje às 11:46", "ontem às 9:10" ou "em 28/12/2026 às 11:46".
+  function quandoTexto(ts) {
+    if (!ts) return "";
+    var d = new Date(ts * 1000), agora = new Date();
+    var hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    var dia = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()); };
+    var dif = Math.round((dia(agora) - dia(d)) / 86400000);
+    return (dif === 0 ? "hoje" : (dif === 1 ? "ontem" : "em " + d.toLocaleDateString("pt-BR"))) +
+      " às " + hora;
+  }
+
+  // ------------------------------------------------- pasta arrastada vira .zip
+  //
+  // O servidor recebe um .zip. Quando a pessoa arrasta ou escolhe uma pasta, o próprio
+  // navegador monta esse .zip, sem as pastas que a auditoria ignora (bibliotecas, saída de
+  // build) e sem arquivos binários. Nada sai do computador: o envio vai para o OpenKlock
+  // local.
+
+  var CRC = null;
+  function crc32(bytes) {
+    if (!CRC) {
+      CRC = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        CRC[n] = c >>> 0;
+      }
+    }
+    var r = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) r = CRC[(r ^ bytes[i]) & 255] ^ (r >>> 8);
+    return (r ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function comprimir(bytes) {
+    // Sem suporte à compressão nativa, o arquivo entra no .zip sem comprimir.
+    if (typeof CompressionStream === "undefined" || !bytes.length) return Promise.resolve(null);
+    try {
+      var fluxo = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      return new Response(fluxo).arrayBuffer().then(function (b) { return new Uint8Array(b); },
+                                                    function () { return null; });
+    } catch (x) { return Promise.resolve(null); }
+  }
+
+  // [{caminho, arquivo}] -> Blob com o .zip
+  function montarZip(itens, aoAvancar) {
+    var partes = [], central = [], pos = 0, texto = new TextEncoder();
+    function cabecalho(tam, valores) {
+      var v = new DataView(new ArrayBuffer(tam)), p = 0;
+      valores.forEach(function (x) {
+        if (x[0] === 2) v.setUint16(p, x[1], true); else v.setUint32(p, x[1], true);
+        p += x[0];
+      });
+      return new Uint8Array(v.buffer);
+    }
+    function incluir(i) {
+      if (i >= itens.length) {
+        var inicio = pos, tam = 0;
+        central.forEach(function (c) { partes.push(c); tam += c.length; });
+        var n = central.length / 2;
+        partes.push(cabecalho(22, [[4, 0x06054b50], [2, 0], [2, 0], [2, n], [2, n], [4, tam],
+                                   [4, inicio], [2, 0]]));
+        return Promise.resolve(new Blob(partes, { type: "application/zip" }));
+      }
+      return itens[i].arquivo.arrayBuffer().then(function (b) {
+        var bruto = new Uint8Array(b);
+        return comprimir(bruto).then(function (menor) {
+          var usa = menor && menor.length < bruto.length;
+          var dados = usa ? menor : bruto, nome = texto.encode(itens[i].caminho);
+          // 0x0800: nome em UTF-8. Data fixa (1º de janeiro de 1980): não interessa aqui.
+          var comum = [[2, 20], [2, 0x0800], [2, usa ? 8 : 0], [2, 0], [2, 33],
+                       [4, crc32(bruto)], [4, dados.length], [4, bruto.length],
+                       [2, nome.length], [2, 0]];
+          partes.push(cabecalho(30, [[4, 0x04034b50]].concat(comum)), nome, dados);
+          central.push(cabecalho(46, [[4, 0x02014b50], [2, 20]].concat(comum,
+            [[2, 0], [2, 0], [2, 0], [4, 0], [4, pos]])), nome);
+          pos += 30 + nome.length + dados.length;
+        });
+      }, function () { /* arquivo ilegível (sem permissão): fica de fora */ })
+        .then(function () {
+          if (aoAvancar && i % 25 === 0) aoAvancar(i + 1, itens.length);
+          return incluir(i + 1);
+        });
+    }
+    return incluir(0);
+  }
+
+  function filtroDePasta() {
+    var rev = (S.saude || {}).review || {}, dirs = {}, exts = {};
+    (rev.ignored_dirs || ["node_modules", ".git"]).forEach(function (d) { dirs[d] = true; });
+    (rev.binary_ext || []).forEach(function (x) { exts[x] = true; });
+    return {
+      pasta: function (nome) { return !dirs[nome]; },
+      arquivo: function (nome, tamanho) {
+        var p = nome.lastIndexOf(".");
+        return nome !== ".DS_Store" && tamanho <= 5000000 &&
+          !(p > 0 && exts[nome.slice(p).toLowerCase()]);
+      }
+    };
+  }
+
+  // Percorre uma pasta arrastada (API de entradas do navegador).
+  function lerPastaArrastada(raiz) {
+    var filtro = filtroDePasta(), itens = [], fora = 0;
+    function listar(dir) {
+      var leitor = dir.createReader(), tudo = [];
+      return new Promise(function (ok, falha) {
+        (function mais() {
+          leitor.readEntries(function (lote) {
+            if (!lote.length) { ok(tudo); return; }
+            tudo = tudo.concat(lote);
+            mais();
+          }, falha);
+        })();
+      });
+    }
+    function percorrer(dir, prefixo) {
+      return listar(dir).then(function (entradas) {
+        return entradas.reduce(function (antes, en) {
+          return antes.then(function () {
+            if (en.isDirectory) {
+              if (filtro.pasta(en.name)) return percorrer(en, prefixo + en.name + "/");
+              fora++;
+              return null;
+            }
+            return new Promise(function (ok) {
+              en.file(function (a) {
+                if (filtro.arquivo(a.name, a.size)) {
+                  itens.push({ caminho: prefixo + a.name, arquivo: a });
+                } else fora++;
+                ok();
+              }, function () { fora++; ok(); });
+            });
+          });
+        }, Promise.resolve());
+      });
+    }
+    return percorrer(raiz, raiz.name + "/").then(function () {
+      return { nome: raiz.name, itens: itens, fora: fora };
+    });
+  }
+
+  // Pasta escolhida pelo botão: o navegador entrega a lista pronta, com o caminho relativo.
+  function lerPastaEscolhida(arquivos) {
+    var filtro = filtroDePasta(), itens = [], fora = 0, nome = "";
+    Array.prototype.forEach.call(arquivos, function (a) {
+      var caminho = a.webkitRelativePath || a.name, partes = caminho.split("/");
+      nome = nome || partes[0];
+      var dentro = partes.slice(1, -1).every(filtro.pasta);
+      if (dentro && filtro.arquivo(a.name, a.size)) itens.push({ caminho: caminho, arquivo: a });
+      else fora++;
+    });
+    return { nome: nome, itens: itens, fora: fora };
+  }
+
   // ------------------------------------------------------------- nova auditoria
 
-  // A tela inicial é a própria ferramenta: escolher como enviar o código, confirmar e
-  // iniciar. As opções técnicas ficam guardadas em "Opções avançadas".
+  // A tela inicial é a própria ferramenta: soltar a pasta ou colar o link, confirmar a
+  // autorização e iniciar. As opções técnicas ficam em "Mais opções".
   function telaNova() {
-    var f = { kind: "upload", depth: "completa", alvo: "tudo", upload: null };
-    var ia = S.saude.ai || {}, rev = S.saude.review || {}, prof = S.saude.depths || {};
+    var f = { kind: "upload", depth: "completa", alvo: "tudo", upload: null, enviando: false };
+    var rev = S.saude.review || {}, prof = S.saude.depths || {}, ia = S.saude.ai || {};
     var erro = h("p", { class: "erro", role: "alert" });
-    var url = h("input", { type: "url", placeholder: "https://github.com/empresa/projeto",
-                           spellcheck: "false", "aria-label": "Endereço do repositório" });
+    var url = h("input", { type: "url", id: "repo", spellcheck: "false",
+                           placeholder: "https://github.com/empresa/projeto" });
     var ref = h("input", { type: "text", placeholder: "padrão do repositório",
                            spellcheck: "false" });
     var token = h("input", { type: "password", autocomplete: "off", spellcheck: "false",
                              placeholder: "somente para repositório privado" });
-    var pasta = h("select", { "aria-label": "Pasta do projeto" },
-                  h("option", { value: "" }, "Carregando."));
-    var arquivo = h("input", { type: "file", accept: ".zip,application/zip" });
+    var pasta = h("select", null, h("option", { value: "" }, "Carregando."));
+    var arquivoZip = h("input", { type: "file", accept: ".zip,application/zip",
+                                  class: "escondido", tabindex: "-1", "aria-hidden": "true" });
+    var arquivoPasta = h("input", { type: "file", webkitdirectory: true, class: "escondido",
+                                    tabindex: "-1", "aria-hidden": "true" });
     var base = h("input", { type: "text", value: "main", spellcheck: "false" });
     var dono = h("input", { type: "text", placeholder: "Ex.: Minha Empresa Ltda." });
     var autorizo = h("input", { type: "checkbox" });
     var motor = h("input", { type: "checkbox", checked: true });
     var historico = h("input", { type: "checkbox" });
     var previa = h("div", { class: "previa" });
-    var botao = h("button", { class: "botao grande", type: "submit" },
-                  icone("escudo"), "Iniciar auditoria");
+    var botao = h("button", { class: "botao grande", type: "submit" }, "Iniciar auditoria");
     var botaoPrevia = h("button", { class: "link", type: "button" },
                         "Ver o que será lido, sem gastar tokens");
 
-    // Área de soltar o .zip
-    var soltarTitulo = h("b", null, "Arraste o arquivo .zip do projeto para cá");
-    var soltarTexto = h("span", null, "ou clique para escolher no seu computador");
-    var soltarIcone = icone("enviar");
-    var soltar = h("label", { class: "soltar" }, soltarIcone, soltarTitulo, soltarTexto,
-      h("span", { class: "botao" }, "Escolher arquivo"), arquivo);
+    // Área de soltar
+    var titulo = h("b", { "aria-live": "polite" }), texto = h("span");
+    var soltar = h("div", { class: "soltar" }, icone("enviar"), titulo, texto,
+      h("span", { class: "soltar-botoes" },
+        h("button", { type: "button", class: "botao sec",
+                      onclick: function () { arquivoPasta.click(); } }, "Escolher pasta"),
+        h("button", { type: "button", class: "botao sec",
+                      onclick: function () { arquivoZip.click(); } }, "Escolher .zip")),
+      arquivoZip, arquivoPasta);
 
-    function mostrarEnvio(estado, titulo, texto) {
+    function mostrar(estado, t, x) {
       soltar.classList.toggle("pronto", estado === "pronto");
       soltar.classList.toggle("falhou", estado === "erro");
       soltar.replaceChild(icone(estado === "pronto" ? "ok" : "enviar"), soltar.firstChild);
-      soltarTitulo.textContent = titulo;
-      soltarTexto.textContent = texto;
+      titulo.textContent = t;
+      texto.textContent = x;
     }
+    mostrar("", "Arraste a pasta ou o .zip do projeto", "ou escolha no computador");
 
-    function enviar(a, ehPasta) {
-      f.upload = null;
-      if (!a) return;
-      if (ehPasta) {
-        mostrarEnvio("erro", "Você arrastou uma pasta", "Compacte a pasta do projeto em .zip " +
-                     "(botão direito na pasta, Compactar) e arraste o arquivo .zip.");
-        return;
-      }
-      if (!/\.zip$/i.test(a.name)) {
-        mostrarEnvio("erro", "Esse arquivo não é .zip", "Compacte a pasta do projeto em .zip " +
-                     "(botão direito na pasta, Compactar) e envie de novo.");
-        return;
-      }
+    function enviar(blob, nome, fora) {
       var maxMb = rev.upload_max_mb || 100;
-      if (a.size > maxMb * 1024 * 1024) {
-        mostrarEnvio("erro", "Arquivo grande demais", "O limite é de " + num(maxMb) + " MB. " +
-                     "Antes de compactar, apague pastas que não são código, como " +
-                     "node_modules, dist, build e .git.");
-        return;
+      if (blob.size > maxMb * 1024 * 1024) {
+        mostrar("erro", "Projeto grande demais", "O limite é de " + num(maxMb) + " MB. " +
+                "Apague pastas que não são código, como node_modules, dist, build e .git.");
+        return Promise.resolve();
       }
-      if (a.size === 0) {
-        mostrarEnvio("erro", "Arquivo vazio", "Esse .zip não tem conteúdo. Gere o arquivo de " +
-                     "novo e envie outra vez.");
-        return;
+      if (blob.size === 0) {
+        mostrar("erro", "Arquivo vazio", "Esse .zip não tem conteúdo. Gere o arquivo de novo " +
+                "e envie outra vez.");
+        return Promise.resolve();
       }
-      mostrarEnvio("", "Enviando " + a.name, "Aguarde, isso leva poucos segundos.");
-      api("/api/review/upload", { method: "POST", bruto: a, cabecalhos: {
-        "Content-Type": "application/zip", "X-Filename": encodeURIComponent(a.name) } })
+      mostrar("", "Lendo " + nome.replace(/\.zip$/i, ""), "Leva poucos segundos.");
+      return api("/api/review/upload", { method: "POST", bruto: blob, cabecalhos: {
+        "Content-Type": "application/zip", "X-Filename": encodeURIComponent(nome) } })
         .then(function (r) {
+          var ignorados = (r.skipped || 0) + (fora || 0);
           f.upload = r.upload_id;
-          mostrarEnvio("pronto", a.name + " recebido",
-            plural(r.files, "arquivo pronto", "arquivos prontos") + " para a auditoria" +
-            (r.skipped ? " (" + num(r.skipped) + " ignorados: bibliotecas e imagens)" : "") +
-            ". Clique para trocar o arquivo.");
-        }, function (e) { mostrarEnvio("erro", "Não foi possível enviar", e.message); });
+          mostrar("pronto", nome.replace(/\.zip$/i, "") + " pronto para auditar",
+            plural(r.files, "arquivo", "arquivos") + (ignorados ? ", " +
+              plural(ignorados, "item ignorado", "itens ignorados") +
+              " (bibliotecas, imagens e saída de build)" : "") + ".");
+        }, function (e) { mostrar("erro", "Não foi possível enviar", e.message); });
     }
 
-    arquivo.addEventListener("change", function () { enviar(arquivo.files && arquivo.files[0]); });
+    function receber(tarefa) {
+      f.kind = "upload";
+      f.upload = null;
+      f.enviando = true;
+      erro.textContent = "";
+      ajustar();
+      tarefa().then(null, function () {
+        mostrar("erro", "Não foi possível ler a pasta", "Compacte a pasta em .zip e envie o " +
+                "arquivo.");
+      }).then(function () { f.enviando = false; });
+    }
+
+    function receberPasta(lida) {
+      if (!lida.itens.length) {
+        mostrar("erro", "Nenhum arquivo de código nessa pasta", "Confira se escolheu a pasta " +
+                "do projeto.");
+        return Promise.resolve();
+      }
+      return montarZip(lida.itens, function (n, total) {
+        mostrar("", "Lendo " + lida.nome, num(n) + " de " + num(total) + " arquivos.");
+      }).then(function (blob) { return enviar(blob, lida.nome + ".zip", lida.fora); });
+    }
+
+    function receberArquivo(a) {
+      if (!a) return;
+      if (!/\.zip$/i.test(a.name)) {
+        f.upload = null;
+        mostrar("erro", "Esse arquivo não é .zip", "Arraste a pasta inteira do projeto ou um " +
+                "arquivo .zip.");
+        return;
+      }
+      receber(function () { return enviar(a, a.name, 0); });
+    }
+
+    arquivoZip.addEventListener("change", function () {
+      receberArquivo(arquivoZip.files && arquivoZip.files[0]);
+      arquivoZip.value = "";
+    });
+    arquivoPasta.addEventListener("change", function () {
+      if (!arquivoPasta.files || !arquivoPasta.files.length) return;
+      var lida = lerPastaEscolhida(arquivoPasta.files);
+      arquivoPasta.value = "";
+      receber(function () { return receberPasta(lida); });
+    });
     ["dragenter", "dragover"].forEach(function (t) {
       soltar.addEventListener(t, function (ev) { ev.preventDefault(); soltar.classList.add("sobre"); });
     });
@@ -651,55 +896,16 @@
     });
     soltar.addEventListener("drop", function (ev) {
       ev.preventDefault();
-      var dt = ev.dataTransfer, item = dt && dt.items && dt.items[0], ehPasta = false;
-      try {
-        var ent = item && item.webkitGetAsEntry && item.webkitGetAsEntry();
-        ehPasta = !!(ent && ent.isDirectory);
-      } catch (e) {}
-      enviar(dt && dt.files && dt.files[0], ehPasta);
-    });
-
-    var blocos = {
-      upload: h("div", null, soltar,
-        h("details", { class: "ajuda-zip" },
-          h("summary", null, "Como gerar o .zip do meu projeto?"),
-          h("ol", null,
-            h("li", null, "Se o código está no GitHub: abra o repositório, clique no botão " +
-              "verde “Code” e depois em “Download ZIP”."),
-            h("li", null, "Se o código está no seu computador: clique com o botão direito " +
-              "na pasta do projeto e escolha “Compactar” (Mac) ou “Enviar " +
-              "para, Pasta compactada” (Windows)."),
-            h("li", null, "Pastas de bibliotecas, como node_modules, podem ficar de fora: " +
-              "o OpenKlock ignora essas pastas.")))),
-      git: h("div", null,
-        h("label", { class: "campo campo-grande" },
-          h("span", null, "Endereço do repositório (GitHub, GitLab ou Bitbucket)"), url),
-        h("details", { class: "avancado" },
-          h("summary", null, "Repositório privado ou versão específica"),
-          h("label", { class: "campo" }, h("span", null, "Token de acesso"), token,
-            h("span", { class: "dica" }, "Usado só para baixar o código. Não é gravado nem " +
-              "aparece no relatório.")),
-          h("label", { class: "campo" }, h("span", null, "Branch, tag ou commit"), ref))),
-      local: h("div", null,
-        h("label", { class: "campo campo-grande" }, h("span", null, "Pasta do projeto"), pasta,
-          h("span", { class: "dica" }, "Pastas dentro de " + (rev.workspace || "workspace") +
-            (S.saude.docker ? ", a pasta indicada em OPENKLOCK_CODE_DIR."
-              : ". Para usar outra pasta, defina OPENKLOCK_WORKSPACE."))))
-    };
-
-    var ORIGENS = [
-      ["upload", "enviar", "Enviar arquivo .zip", "O jeito mais simples. Funciona com " +
-        "qualquer projeto."],
-      ["git", "link", "Link do GitHub", "Cole o endereço do repositório."],
-      ["local", "pasta", "Pasta deste computador", "Um projeto que já está na pasta de " +
-        "trabalho."]];
-    var origens = h("div", { class: "origens", role: "group",
-                             "aria-label": "Como enviar o código" });
-    ORIGENS.forEach(function (o) {
-      origens.appendChild(h("button", { type: "button", class: "origem", "data-kind": o[0],
-        "aria-pressed": o[0] === f.kind ? "true" : "false",
-        onclick: function () { f.kind = o[0]; ajustar(); } },
-        icone(o[1]), h("b", null, o[2]), h("small", null, o[3])));
+      var dt = ev.dataTransfer, item = dt && dt.items && dt.items[0], entrada = null;
+      try { entrada = item && item.webkitGetAsEntry && item.webkitGetAsEntry(); } catch (e) {}
+      if (entrada && entrada.isDirectory) {
+        receber(function () {
+          mostrar("", "Lendo " + entrada.name, "Leva poucos segundos.");
+          return lerPastaArrastada(entrada).then(receberPasta);
+        });
+        return;
+      }
+      receberArquivo(dt && dt.files && dt.files[0]);
     });
 
     function origem() {
@@ -711,6 +917,16 @@
       return { kind: "upload", upload_id: f.upload || "" };
     }
 
+    // Vale a última origem em que a pessoa mexeu.
+    url.addEventListener("input", function () {
+      f.kind = url.value.trim() ? "git" : "upload";
+      ajustar();
+    });
+    var usarLocal = h("input", { type: "checkbox", onchange: function () {
+      f.kind = usarLocal.checked ? "local" : (url.value.trim() ? "git" : "upload");
+      ajustar();
+    } });
+
     var blocoBase = h("label", { class: "campo" },
       h("span", null, "Comparar com (branch, tag ou commit de base)"), base);
     var opcoesAlvo = grupoEscolhas("alvo", [
@@ -721,22 +937,30 @@
     var linhaHistorico = h("label", { class: "marcar" }, historico,
       h("span", null, "Procurar senhas e chaves também no histórico do git",
         h("span", { class: "dica" }, "Baixa o histórico completo. Exige o gitleaks.")));
+    var blocoGit = h("div", { class: "git-extra" },
+      h("label", { class: "campo" }, h("span", null, "Token de acesso (repositório privado)"),
+        token, h("span", { class: "dica" }, "Usado só para baixar o código. Não é gravado nem " +
+          "aparece no relatório.")),
+      h("label", { class: "campo" }, h("span", null, "Branch, tag ou commit"), ref),
+      linhaHistorico);
+    var blocoLocal = h("label", { class: "campo" }, h("span", null, "Pasta"), pasta,
+      h("span", { class: "dica" }, "Pastas dentro de " + (rev.workspace || "workspace") +
+        (S.saude.docker ? ", a pasta indicada em OPENKLOCK_CODE_DIR."
+          : ". Para usar outra, defina OPENKLOCK_WORKSPACE.")));
 
     function ajustar() {
-      Array.prototype.forEach.call(origens.children, function (b) {
-        b.setAttribute("aria-pressed", b.getAttribute("data-kind") === f.kind ? "true" : "false");
-      });
-      Object.keys(blocos).forEach(function (k) { blocos[k].hidden = k !== f.kind; });
-      blocoBase.hidden = f.alvo !== "diff";
+      usarLocal.checked = f.kind === "local";
+      blocoLocal.hidden = f.kind !== "local";
+      blocoGit.hidden = f.kind !== "git";
+      soltar.classList.toggle("inativo", f.kind !== "upload");
       opDiff.hidden = f.kind === "upload";
       if (opDiff.hidden && f.alvo === "diff") {
         f.alvo = "tudo";
-        form.querySelector("input[name=alvo][value=tudo]").checked = true;
-        blocoBase.hidden = true;
+        opcoesAlvo.querySelector("input[value=tudo]").checked = true;
       }
+      blocoBase.hidden = f.alvo !== "diff";
       botaoPrevia.hidden = f.kind === "git";
       limpar(previa);
-      linhaHistorico.hidden = f.kind !== "git";
       erro.textContent = "";
     }
 
@@ -782,7 +1006,14 @@
     });
 
     var avancado = h("details", { class: "avancado" },
-      h("summary", null, "Opções avançadas (opcional)"),
+      h("summary", null, "Mais opções"),
+      h("div", { class: "avancado-corpo" },
+      h("label", { class: "campo" },
+        h("span", null, "Nome da empresa ou do projeto"), dono,
+        h("span", { class: "dica" }, "Aparece na capa do relatório como proprietário do código.")),
+      h("label", { class: "marcar" }, usarLocal,
+        h("span", null, "Usar um projeto da pasta de trabalho deste computador")),
+      blocoLocal,
       h("span", { class: "campo-titulo" }, "O que revisar"),
       opcoesAlvo, blocoBase,
       h("span", { class: "campo-titulo" }, "Profundidade da leitura com IA"),
@@ -801,100 +1032,62 @@
             ? "Mais cobertura, mais tokens. Os segredos são censurados antes da leitura."
             : "Não instalado neste computador (a imagem Docker já traz). A etapa será " +
               "pulada."))),
-      linhaHistorico,
-      h("p", null, botaoPrevia), previa);
+      h("p", null, botaoPrevia), previa));
 
-    var form = h("form", { novalidate: true, onsubmit: function (ev) {
+    var form = h("form", { class: "nova", novalidate: true, onsubmit: function (ev) {
       ev.preventDefault();
       erro.textContent = "";
       if (f.kind === "upload" && !f.upload) {
-        erro.textContent = "Envie o arquivo .zip do projeto no passo 1 e aguarde a " +
-          "confirmação de recebimento.";
-        return;
-      }
-      if (f.kind === "git" && !url.value.trim()) {
-        erro.textContent = "Cole o endereço do repositório no passo 1.";
-        url.focus();
+        erro.textContent = f.enviando ? "O projeto ainda está sendo lido. Aguarde a confirmação."
+          : "Arraste a pasta do projeto ou cole o link do repositório.";
         return;
       }
       if (!autorizo.checked) {
         erro.textContent = "Marque a confirmação de que o código é seu ou de que você tem " +
           "autorização para auditá-lo.";
+        autorizo.focus();
         return;
       }
       botao.disabled = true;
       api("/api/review", { method: "POST", body: {
         source: origem(), diff_base: f.alvo === "diff" ? base.value.trim() : "",
         owner: dono.value.trim(), authorized: true, depth: f.depth,
-        engine: motor.checked ? "auto" : "off", history: historico.checked } })
+        engine: motor.checked ? "auto" : "off", history: f.kind === "git" && historico.checked } })
         .then(function (r) { token.value = ""; ir("execucao", r.scan_id); },
               function (e) { erro.textContent = e.message; botao.disabled = false; });
     } },
-      h("section", { class: "painel passo" },
-        h("div", { class: "passo-titulo" }, h("span", { class: "n" }, "1"),
-          h("h2", null, "Envie o código do projeto")),
-        origens, blocos.upload, blocos.git, blocos.local),
-      h("section", { class: "painel passo" },
-        h("div", { class: "passo-titulo" }, h("span", { class: "n" }, "2"),
-          h("h2", null, "Confirme e inicie")),
-        h("label", { class: "campo" },
-          h("span", null, "Nome da empresa ou do projeto (opcional)"), dono,
-          h("span", { class: "dica" }, "Aparece na capa do relatório como proprietário do código.")),
-        h("label", { class: "marcar" }, autorizo,
-          h("span", null, "O código é meu ou tenho autorização do responsável para " +
-            "auditá-lo.",
-            h("span", { class: "dica" }, "Os limites da ferramenta e a responsabilidade " +
-              "de cada parte estão na aba ", h("a", { class: "link", href: rota("sobre") },
-              "Sobre"), "."))),
-        avancado,
-        erro,
-        h("div", { class: "iniciar" }, botao,
-          h("span", { class: "pequeno fraco" }, "Leva de segundos a poucos minutos. " +
-            "O seu código não é alterado."))));
+      h("h1", null, "Qual projeto vamos auditar?"),
+      h("p", { class: "intro" }, ia.configured
+        ? "A análise roda no seu computador. Com a IA ligada, trechos do código vão para " +
+          (ia.provider_label || "o provedor") + ", com as senhas censuradas."
+        : "A análise roda no seu computador. O código não sai dele enquanto a IA estiver " +
+          "desligada."),
+      soltar,
+      h("label", { class: "campo ou-link", for: "repo" },
+        h("span", null, "Ou cole o link do repositório"), url),
+      blocoGit,
+      h("label", { class: "marcar" }, autorizo,
+        h("span", null, "O código é meu ou tenho autorização do responsável para auditá-lo.")),
+      erro,
+      h("div", { class: "iniciar" }, botao,
+        h("span", { class: "fraco" }, "Leva de segundos a poucos minutos. O código não é " +
+          "alterado.")),
+      avancado);
 
-    // Coluna lateral: como funciona, IA e limites da ferramenta
-    var lado = h("aside", { class: "lado" },
-      h("section", { class: "painel" },
-        h("h3", null, "Como funciona"),
-        h("ol", null,
-          h("li", null, "Você envia o código do projeto."),
-          h("li", null, "O OpenKlock procura falhas de segurança em 14 categorias, além de " +
-            "senhas esquecidas e bibliotecas vulneráveis."),
-          h("li", null, "Você recebe a lista de falhas explicada em português, com o que " +
-            "fazer para corrigir, e o relatório em PDF."))),
-      h("section", { class: "painel" },
-        h("p", { class: "estado-ia" + (ia.configured ? " ligada" : "") }, h("i"),
-          ia.configured ? "IA ligada" : "IA desligada (opcional)"),
-        h("p", null, ia.configured
-          ? (ia.provider_label + ", modelo " + (ia.model || "padrão") + ". Cada indício é " +
-             "confirmado ou descartado pela leitura do código.")
-          : "A auditoria funciona sem IA. Com IA, cada indício é confirmado pela leitura " +
-            "do código e o resultado fica mais preciso."),
-        h("a", { class: "botao sec menor", href: rota("ia") },
-          ia.configured ? "Trocar a IA" : "Conectar a IA")),
-      );
-
-    var recentes = h("div");
+    var recentes = h("section", { class: "ultimas" });
     api("/api/scans").then(function (itens) {
       itens = (itens || []).filter(function (x) { return x.mode === "review"; });
       if (!itens.length) return;
-      recentes.appendChild(h("div", { class: "passo-titulo" },
-        h("h2", null, "Auditorias recentes")));
-      recentes.appendChild(listaAuditorias(itens.slice(0, 4)));
-      if (itens.length > 4) {
-        recentes.appendChild(h("p", { class: "pequeno" },
-          h("a", { class: "link", href: rota("execucoes") }, "Ver todas as auditorias")));
+      recentes.appendChild(h("h2", null, itens.length === 1 ? "Última auditoria"
+        : "Últimas auditorias"));
+      recentes.appendChild(listaAuditorias(itens.slice(0, 3)));
+      if (itens.length > 3) {
+        recentes.appendChild(h("a", { class: "link", href: rota("execucoes") },
+                               "Ver todas as " + num(itens.length)));
       }
     }, function () {});
-
-    var raiz = h("div", null,
-      h("div", { class: "boas-vindas" },
-        h("h1", null, "Auditar o código do seu projeto"),
-        h("p", null, "Encontre falhas de segurança antes de publicar. Envie o código e " +
-          "receba a lista do que corrigir, explicada em português simples.")),
-      h("div", { class: "nova" }, h("div", null, form, recentes), lado));
     ajustar();
-    return raiz;
+    return h("div", { class: "centro" }, form, recentes);
   }
 
   // Limites e responsabilidade: o que a auditoria não garante e de quem é cada parte.
@@ -988,9 +1181,8 @@
     return { id: id, mode: "review", target: "", stages: [], indice: {}, findings: [], logs: [],
              tempo: [], surface: {}, stack: null, files: [], usage: {}, summary: "",
              status: "running", error: "", progress: 0, inicio: Date.now(), fim: 0,
-             aba: (S.exec && S.exec.id === id && S.exec.aba) || "visao",
-             filtro: (S.exec && S.exec.id === id && S.exec.filtro) ||
-               { sev: {}, soConfirmados: false, busca: "", arquivo: "" },
+             aba: (S.exec && S.exec.id === id && S.exec.aba) || S.rota.secao || "visao",
+             filtro: (S.exec && S.exec.id === id && S.exec.filtro) || novoFiltro(),
              aberto: (S.exec && S.exec.id === id && S.exec.aberto) || "",
              scan: null, conversa: (S.exec && S.exec.id === id && S.exec.conversa) || [],
              sujo: {}, tentativas: 0, terminou: false, dom: null, tempoDesenhado: 0,
@@ -1043,6 +1235,8 @@
     var e = S.exec;
     if (!e) return;
     var t = ev.t || 0;
+    // Ao abrir uma auditoria já em curso, o relógio começa de quando ela começou.
+    if (!ESTATICO && !e.terminou && t) e.inicio = Math.min(e.inicio, Date.now() - t * 1000);
     switch (ev.type) {
       case "meta":
         e.mode = ev.mode; e.target = ev.target;
@@ -1125,10 +1319,12 @@
         api("/api/scan/" + e.id).then(function (scan) {
           if (S.exec !== e) return;
           e.scan = scan;
+          // A cópia do servidor traz a situação de cada achado (corrigido, alarme falso).
+          e.findings = scan.findings || e.findings;
           if (scan.created_at && scan.finished_at) {
             e.duracaoReal = scan.finished_at - scan.created_at;
           }
-          marcar("topo", "visao", "relatorio", "mapa", "ameacas", "achados");
+          marcar("topo", "abas", "visao", "relatorio", "mapa", "ameacas", "achados", "arquivos");
         }, function () {});
         marcar("topo", "etapas", "visao", "relatorio", "abas");
         break;
@@ -1146,36 +1342,29 @@
     }
   }
 
-  function telaExecucao(main) {
+  function telaExecucao() {
     var id = S.rota.arg;
     if (!id) { ir("execucoes"); return; }
     if (!S.exec || S.exec.id !== id) conectar(id);
+    S.exec.aba = S.rota.secao;
     montarExec();
   }
 
   function montarExec() {
     var e = S.exec, main = limpar(document.getElementById("conteudo"));
-    var dom = e.dom = {
-      rotulo: h("span", { class: "rotulo acento" }),
-      titulo: h("h1"), estado: h("div", { class: "exec-estado" }),
-      barra: h("i"), etapas: h("aside", { class: "etapas", "aria-label": "Etapas" }),
-      abas: h("div", { class: "abas", role: "tablist" }), painel: h("div")
-    };
+    e.dom = { cab: h("header", { class: "cab" }), painel: h("div", { class: "secao-painel" }) };
     if (ESTATICO) {
       main.appendChild(h("p", { class: "aviso" }, "Auditoria real, gravada: os eventos " +
-        "abaixo são reproduzidos na ordem em que aconteceram."));
+        "são reproduzidos na ordem em que aconteceram. Para auditar o seu código, rode o " +
+        "OpenKlock no seu computador."));
     }
-    var voltar = ESTATICO ? null : h("a", { class: "voltar", href: rota("execucoes") },
-      "\u2190 Histórico");
-    main.appendChild(h("div", { class: "exec-topo" }, voltar, dom.rotulo, dom.titulo, dom.estado,
-      h("div", { class: "progresso" }, dom.barra)));
-    main.appendChild(h("div", { class: "exec" }, dom.etapas,
-      h("div", null, dom.abas, dom.painel)));
+    main.appendChild(e.dom.cab);
+    main.appendChild(e.dom.painel);
     e.tempoDesenhado = 0;
     e.logsDesenhados = 0;
     e.painelDe = "";
-    ["topo", "etapas", "abas", "visao", "achados", "arquivos", "tempo", "atividade",
-     "relatorio", "assistente", "mapa", "ameacas"].forEach(function (k) { e.sujo[k] = true; });
+    e.sujo = { topo: true, abas: true };
+    e.sujo[e.aba] = true;
     atualizarExec();
     if (S.relogio) clearInterval(S.relogio);
     S.relogio = setInterval(function () {
@@ -1183,132 +1372,254 @@
     }, 1000);
   }
 
+  // Com a auditoria em andamento, a visão geral é a tela de progresso.
+  function telaDaSecao(e) {
+    return e.aba === "visao" && !e.terminou ? "andamento" : e.aba;
+  }
+
   function atualizarExec() {
     var e = S.exec;
     if (!e || !e.dom) return;
-    var sujo = e.sujo;
+    var sujo = e.sujo, tela = telaDaSecao(e);
     e.sujo = {};
-    if (sujo.topo) desenharTopoExec(e);
-    if (sujo.etapas) desenharEtapas(e);
-    if (sujo.abas) desenharAbas(e);
-    var mudouAba = e.painelDe !== e.aba;
-    if (mudouAba) {
+    if (sujo.topo || sujo.abas) desenharCabecalho(e, tela);
+    if (sujo.abas) desenharTopo();
+    var mudou = e.painelDe !== tela;
+    if (mudou) {
       limpar(e.dom.painel);
-      e.painelDe = e.aba;
+      e.painelDe = tela;
       e.tempoDesenhado = 0;
       e.logsDesenhados = 0;
     }
-    if (mudouAba || sujo[e.aba]) {
-      ({ visao: abaVisao, achados: abaAchados, arquivos: abaArquivos, tempo: abaTempo,
-         atividade: abaAtividade, relatorio: abaRelatorio, assistente: abaAssistente,
-         mapa: abaMapa, ameacas: abaAmeacas
-       })[e.aba](e, e.dom.painel, mudouAba);
+    if (tela === "andamento") {
+      if (mudou || sujo.topo || sujo.etapas || sujo.visao) abaAndamento(e, e.dom.painel, mudou);
+      return;
+    }
+    var suja = sujo[tela] || (tela === "registro" && (sujo.tempo || sujo.atividade || sujo.etapas));
+    if (mudou || suja) {
+      ({ visao: abaVisao, achados: abaAchados, arquivos: abaArquivos, registro: abaRegistro,
+         relatorio: abaRelatorio, assistente: abaAssistente, mapa: abaMapa, ameacas: abaAmeacas
+       })[tela](e, e.dom.painel, mudou);
     }
   }
 
-  function desenharTopoExec(e) {
-    var d = e.dom;
-    d.rotulo.textContent = rotuloModo();
-    d.titulo.textContent = e.target ||
-      (e.terminou ? "Auditoria não encontrada" : "Carregando.");
+  // Cabeçalho de cada seção: na visão geral, o projeto; nas demais, a seção.
+  function desenharCabecalho(e, tela) {
     document.title = (e.target ? e.target + " | " : "") + "OpenKlock";
-    limpar(d.estado);
-    var seg = e.duracaoReal !== undefined ? e.duracaoReal
-      : ((e.fim || Date.now()) - e.inicio) / 1000;
-    if (e.status === "running" && !e.terminou) {
-      var atual = e.stages.filter(function (s) { return s.state === "start"; })[0];
-      d.estado.appendChild(h("span", null, h("b", null, "Em andamento"), " há " + relogio(seg)));
-      if (atual) d.estado.appendChild(h("span", null, atual.name));
-      d.estado.appendChild(h("button", { class: "botao sec menor", type: "button",
-        onclick: function () {
-          api("/api/scan/" + e.id + "/cancel", { method: "POST" }).then(null, function () {});
-        } }, "Cancelar"));
-    } else if (e.status === "done") {
-      d.estado.appendChild(h("span", null, h("b", null, "Concluída"),
-        e.duracaoReal !== undefined ? " em " + duracao(seg) : ""));
-      d.estado.appendChild(h("button", { class: "botao menor", type: "button",
-        onclick: function () { e.aba = "relatorio"; marcar("abas"); } },
-        "Baixar o relatório"));
-    } else if (e.status === "cancelled") {
-      d.estado.appendChild(h("span", null, h("b", null, "Cancelada")));
-    } else {
-      d.estado.appendChild(h("span", { class: "erro" }, h("b", null, "Não concluída. "),
-        e.error || "Ocorreu um erro."));
+    var assinatura = [tela, e.target, e.status, e.terminou, e.duracaoReal, !!e.scan].join("|");
+    if (e.cabecalho === assinatura && e.dom.cab.firstChild) return;
+    e.cabecalho = assinatura;
+    var cab = limpar(e.dom.cab);
+    cab.hidden = tela === "andamento";
+    if (cab.hidden) return;
+    var projeto = e.target || (e.terminou ? "Auditoria não encontrada" : "Carregando.");
+    if (tela !== "visao") {
+      cab.appendChild(h("div", null, h("h1", null, TITULOS[tela]),
+        h("p", null, projeto + (e.terminou ? "" : ", auditoria em andamento"))));
+      // No celular, o item Projeto da barra reúne quatro seções; aqui se troca entre elas.
+      var irmas = [["mapa", "Mapa"], ["ameacas", "Ameaças"], ["arquivos", "Arquivos"],
+                   ["registro", "Registro"]];
+      if (irmas.some(function (x) { return x[0] === tela; })) {
+        cab.appendChild(h("nav", { class: "sub-celular", "aria-label": "Seções do projeto" },
+          irmas.map(function (x) {
+            return h("a", { href: rota("execucao", e.id, x[0]),
+                            "aria-current": x[0] === tela ? "page" : null }, x[1]);
+          })));
+      }
+      return;
     }
-    if (e.terminou) {
-      d.estado.appendChild(h("a", { class: "botao sec menor",
-        href: rota("inicio") },
-        e.mode === "review" ? "Nova auditoria" : "Novo scan"));
-    }
-    d.barra.style.width = Math.max(0, Math.min(100, e.progress)) + "%";
+    var texto = [];
+    if (e.status === "done") {
+      var inicio = e.scan && e.scan.created_at;
+      texto.push("Auditado" + (inicio ? " " + quandoTexto(inicio) : "") +
+        (e.duracaoReal !== undefined ? ", em " + duracaoTexto(e.duracaoReal) : "") + ".");
+      var n = (e.surface || {}).files || (e.scan || {}).files_total;
+      if (n) texto.push(plural(n, "arquivo.", "arquivos."));
+    } else if (e.status === "cancelled") texto.push("Auditoria cancelada antes do fim.");
+    else texto.push("Auditoria não concluída.");
+    cab.appendChild(h("div", null, h("h1", null, projeto), h("p", null, texto.join(" "))));
+    cab.appendChild(h("div", { class: "cab-acoes" }, e.status === "done"
+      ? [h("a", { class: "botao sec", href: rota("execucao", e.id, "assistente") },
+           "Perguntar ao assistente"),
+         h("a", { class: "botao", href: rota("execucao", e.id, "relatorio") },
+           "Baixar relatório")]
+      : h("a", { class: "botao", href: rota("inicio") }, "Nova auditoria")));
   }
 
-  function desenharEtapas(e) {
-    var caixa = limpar(e.dom.etapas);
-    // Os grupos vêm do servidor junto com a lista de etapas: [[índice, título], ...].
-    var grupos = e.grupos || [];
-    // No scan, o primeiro grupo é o reconhecimento, que mapeia o alvo e não gera achados.
-    var fimDoReconhecimento = grupos.length > 1 ? grupos[1][0] : 0;
-    var feitas = e.stages.filter(function (s) {
-      return s.state === "done" || s.state === "skipped"; }).length;
-    // Ao terminar, as etapas se recolhem e o painel ocupa a largura toda. Durante a
-    // execução elas ficam à vista, porque mostram o progresso.
-    var recolhida = e.terminou && !e.etapasAbertas;
-    caixa.className = "etapas" + (e.etapasAbertas ? " aberta" : "") +
-      (e.terminou ? " concluida" : "");
-    if (caixa.parentNode) caixa.parentNode.classList.toggle("recolhida", recolhida);
-    caixa.appendChild(h("button", { class: "link etapas-alternar", type: "button",
-      "aria-expanded": e.etapasAbertas ? "true" : "false", onclick: function () {
-        e.etapasAbertas = !e.etapasAbertas; marcar("etapas");
-      } }, (e.terminou ? "Etapas da auditoria: " + feitas + " de " + e.stages.length +
-            " concluídas" : "Etapas: " + feitas + " de " + e.stages.length) +
-           (e.etapasAbertas ? " (ocultar)" : " (mostrar)")));
-    var ol = h("ol");
+  function duracaoTexto(seg) {
+    seg = Math.max(1, Math.round(seg));
+    if (seg < 60) return plural(seg, "segundo", "segundos");
+    var m = Math.round(seg / 60);
+    return plural(m, "minuto", "minutos");
+  }
+
+  // ---- auditoria em andamento
+
+  // As etapas técnicas (cerca de 30) viram poucas fases. Cada fase aponta para os grupos ou
+  // nomes de etapa que o servidor envia; o detalhe completo fica no registro.
+  var FASES = [
+    { nome: "Ler o projeto", grupo: "Preparação" },
+    { nome: "Procurar falhas no código", grupo: "Catálogo de verificações",
+      etapas: ["Varredura de segredos"] },
+    { nome: "Conferir bibliotecas e configuração",
+      etapas: ["Análise de dependências", "Análise semântica do código",
+               "Configuração de infraestrutura"] },
+    { nome: "Ler o código com a IA", ia: true,
+      etapas: ["Revisão automatizada (motor)", "Leitura do código pela IA"] },
+    { nome: "Validar cada achado", grupo: "Validação" },
+    { nome: "Montar o relatório", grupo: "Fecho" }];
+
+  function fasesDe(e) {
+    var grupoDe = {}, grupos = e.grupos || [], ia = (S.saude && S.saude.ai) || {};
+    grupos.forEach(function (g, i) {
+      var fim = grupos[i + 1] ? grupos[i + 1][0] : e.stages.length;
+      for (var k = g[0]; k < fim; k++) grupoDe[k] = g[1];
+    });
+    return FASES.map(function (f) {
+      var minhas = e.stages.filter(function (s, i) {
+        return (f.grupo && grupoDe[i] === f.grupo) || (f.etapas || []).indexOf(s.name) >= 0;
+      });
+      var feitas = minhas.filter(function (s) { return s.state === "done" || s.state === "skipped"; });
+      var agora = minhas.filter(function (s) { return s.state === "start"; })[0];
+      var pulada = minhas.length && minhas.every(function (s) { return s.state === "skipped"; });
+      return { nome: f.nome, agora: agora ? agora.name : "", total: minhas.length,
+               some: f.ia && (pulada || !ia.configured),
+               estado: minhas.length && feitas.length === minhas.length ? "feita"
+                 : (agora || feitas.length ? "agora" : "espera") };
+    }).filter(function (f) { return f.total && !f.some; });
+  }
+
+  function detalheFase(e, f, i) {
+    var su = e.surface || {}, mapa = dadoExec(e, "project_map");
+    if (i === 0 && su.files) {
+      var en = mapa && mapa.resumo ? mapa.resumo.entradas : 0;
+      return plural(su.files, "arquivo", "arquivos") +
+        (en ? " e " + plural(en, "ponto de entrada", "pontos de entrada") : "");
+    }
+    if (/falhas no código/.test(f.nome) && f.estado !== "espera") {
+      var n = e.findings.filter(function (x) { return !ehDependencia(x); }).length;
+      return n ? plural(n, "trecho suspeito até agora", "trechos suspeitos até agora")
+        : "Nada encontrado até agora";
+    }
+    if (/bibliotecas/.test(f.nome) && f.estado === "feita" && su.dependencies) {
+      return plural(su.dependencies, "biblioteca", "bibliotecas");
+    }
+    return f.estado === "agora" ? f.agora : "";
+  }
+
+  // Estimativa simples: o ritmo até aqui, suavizado para o número não ficar pulando.
+  function tempoRestante(e) {
+    var seg = (Date.now() - e.inicio) / 1000, p = e.progress;
+    if (p < 10 || seg < 3) return "Estimando o tempo restante.";
+    var r = seg * (100 - p) / p;
+    e.restante = e.restante === undefined ? r : e.restante * 0.6 + r * 0.4;
+    r = e.restante;
+    if (p >= 97 || r < 6) return "Faltam poucos segundos.";
+    if (r < 55) return "Faltam cerca de " + Math.ceil(r / 5) * 5 + " segundos.";
+    var m = Math.max(1, Math.round(r / 60));
+    return m === 1 ? "Falta cerca de 1 minuto." : "Faltam cerca de " + m + " minutos.";
+  }
+
+  function abaAndamento(e, caixa, primeira) {
+    if (primeira || !e.dom.andamento || !caixa.contains(e.dom.andamento.raiz)) {
+      var a = e.dom.andamento = { titulo: h("h1"), tempo: h("p", { class: "intro" }),
+        barra: h("i"), fases: h("ol", { class: "fases" }), ver: h("p"), assinatura: "" };
+      a.trilho = h("div", { class: "progresso", role: "progressbar", "aria-valuemin": "0",
+                            "aria-valuemax": "100", "aria-label": "Progresso da auditoria" }, a.barra);
+      a.raiz = h("div", { class: "centro andamento" },
+        h("div", { class: "andamento-topo" }, h("div", null, a.titulo, a.tempo),
+          ESTATICO ? null : h("button", { class: "botao sec", type: "button", onclick: function (ev) {
+            ev.target.disabled = true;
+            api("/api/scan/" + e.id + "/cancel", { method: "POST" }).then(null, function () {
+              ev.target.disabled = false; });
+          } }, "Cancelar")),
+        a.trilho, a.fases, a.ver);
+      limpar(caixa).appendChild(a.raiz);
+    }
+    var d = e.dom.andamento;
+    d.titulo.textContent = e.target ? "Auditando " + e.target : "Abrindo a auditoria";
+    d.tempo.textContent = tempoRestante(e) + " Você pode sair desta tela, a auditoria continua.";
+    d.barra.style.width = Math.max(1, Math.min(100, e.progress)) + "%";
+    d.trilho.setAttribute("aria-valuenow", String(Math.round(e.progress)));
+    var fases = fasesDe(e).map(function (f, i) { f.detalhe = detalheFase(e, f, i); return f; });
+    var assinatura = JSON.stringify(fases) + e.findings.length;
+    if (assinatura === d.assinatura) return;
+    d.assinatura = assinatura;
+    limpar(d.fases);
+    fases.forEach(function (f) {
+      d.fases.appendChild(h("li", { class: f.estado }, h("span", { class: "marca-fase",
+          "aria-hidden": "true" }, f.estado === "feita" ? icone("certo") : null),
+        h("span", null, h("b", null, f.nome),
+          h("span", { class: "so-leitor" }, { feita: ", concluída", agora: ", em andamento",
+                                              espera: ", aguardando" }[f.estado]),
+          f.detalhe ? h("small", null, f.detalhe) : null)));
+    });
+    limpar(d.ver);
+    if (e.findings.length) {
+      d.ver.appendChild(h("a", { class: "link", href: rota("execucao", e.id, "achados") },
+        "Ver o que já foi encontrado"));
+    }
+  }
+
+  // ---- registro da auditoria: etapas, linha do tempo e saída
+
+  function abaRegistro(e, caixa, primeira) {
+    var modos = [["etapas", "Etapas"], ["tempo", "Linha do tempo"], ["atividade", "Saída completa"]];
+    e.modoRegistro = e.modoRegistro || "etapas";
+    if (primeira) {
+      e.dom.registroCorpo = h("div");
+      limpar(caixa);
+      caixa.appendChild(alternador(modos, e.modoRegistro, "Tipo de registro", function (m) {
+        e.modoRegistro = m;
+        e.tempoDesenhado = 0;
+        e.logsDesenhados = 0;
+        abaRegistro(e, caixa, true);
+      }));
+      caixa.appendChild(e.dom.registroCorpo);
+    }
+    ({ etapas: listaEtapas, tempo: abaTempo, atividade: abaAtividade
+     })[e.modoRegistro](e, e.dom.registroCorpo, primeira);
+  }
+
+  // Botões que alternam entre poucas opções: [[id, nome, quantidade]].
+  function alternador(opcoes, atual, rotulo, aoMudar) {
+    var g = h("div", { class: "alternador", role: "group", "aria-label": rotulo });
+    opcoes.forEach(function (o) {
+      g.appendChild(h("button", { type: "button", "aria-pressed": o[0] === atual ? "true" : "false",
+        onclick: function () { aoMudar(o[0]); } }, o[1],
+        o[2] !== undefined ? h("span", { class: "cont" }, num(o[2])) : null));
+    });
+    return g;
+  }
+
+  function listaEtapas(e, caixa) {
+    limpar(caixa);
+    var grupos = e.grupos || [], ol = null;
     e.stages.forEach(function (s, i) {
       grupos.forEach(function (g) {
-        if (g[0] === i) ol.appendChild(h("li", { class: "grupo-li" },
-          h("span", { class: "grupo" }, g[1])));
+        if (g[0] !== i) return;
+        ol = h("ol", { class: "etapas" });
+        caixa.appendChild(h("section", { class: "bloco" }, h("h2", null, g[1]), ol));
       });
+      if (!ol) { ol = h("ol", { class: "etapas" }); caixa.appendChild(ol); }
       // Nas categorias do catálogo, o número é o de achados daquela categoria, venham da
       // busca por padrões, da varredura de segredos ou da análise de dependências.
-      var cat = /^(\d+)\. /.exec(s.name);
-      var contagem = s.count;
+      var cat = /^(\d+)\. /.exec(s.name), contagem = s.count, unidade = s.unit;
       if (cat && s.state === "done") {
         var n = Number(cat[1]);
         contagem = e.findings.filter(function (f) { return f.category === n; }).length;
+        unidade = contagem === 1 ? "achado" : "achados";
       }
-      var achou = s.state === "done" && contagem > 0 && (e.mode === "review"
-        ? (cat || /ind[ií]cios|achados|segredos|vulner|apontamentos/.test(s.unit || ""))
-        : i >= fimDoReconhecimento);
-      var pedeIA = s.state === "skipped" && /\bIA\b|motor/.test(s.name);
-      var qtd = s.state === "skipped" ? (pedeIA ? "com IA" : "pulada")
-        : (s.state === "start" ? "agora" : (contagem !== null ? num(contagem) : ""));
-      ol.appendChild(h("li", { class: (s.state || "") + (achou ? " achou" : "") +
-          (pedeIA ? " pede-ia" : ""), title: pedeIA ? "Etapa disponível com IA conectada " +
-          "(aba Configurações)." : null },
-        h("span", null, s.name), h("span", { class: "qtd" }, qtd)));
+      var pedeIA = s.state === "skipped" && /\bIA\b|motor|Segunda leitura/.test(s.name);
+      var texto = s.state === "skipped" ? (pedeIA ? "disponível com IA" : "não executada")
+        : (s.state === "start" ? "em andamento" : (s.state !== "done" ? "aguardando"
+          : (contagem ? num(contagem) + " " + (unidade || "") : (cat ? "sem achados" : "concluída"))));
+      ol.appendChild(h("li", { class: s.state || "espera" },
+        h("span", null, s.name.replace(/^\d+\. /, "")), h("span", { class: "fraco" }, texto)));
     });
-    caixa.appendChild(ol);
-  }
-
-  function desenharAbas(e) {
-    var abas = [["visao", "Visão geral"], ["achados", "Achados", e.findings.length],
-      ["arquivos", e.mode === "review" ? "Arquivos" : "Hosts"]];
-    if (e.mode === "review") {
-      abas.push(["mapa", "Mapa e cobertura"], ["ameacas", "Modelo de ameaças"]);
+    if (!e.stages.length) {
+      caixa.appendChild(h("p", { class: "vazio" }, "Nada registrado."));
     }
-    abas.push(["tempo", "Linha do tempo"], ["assistente", "Assistente"],
-              ["atividade", "Atividade"], ["relatorio", "Relatório"]);
-    var caixa = limpar(e.dom.abas);
-    abas.forEach(function (a) {
-      var b = h("button", { type: "button", role: "tab",
-        "aria-selected": e.aba === a[0] ? "true" : "false",
-        onclick: function () { e.aba = a[0]; marcar("abas"); } }, a[1]);
-      if (a[2] !== undefined) {
-        b.appendChild(h("span", { class: "cont" }, " " + num(a[2])));
-      }
-      caixa.appendChild(b);
-    });
   }
 
   function ordenar(lista) {
@@ -1317,23 +1628,39 @@
     });
   }
 
-  // Achado de biblioteca de terceiros (categoria 10 do catálogo), e não do código do projeto.
-  function ehDependencia(f) { return f.category === 10; }
+  // Biblioteca de terceiros com vulnerabilidade publicada. A categoria 10 também tem achados
+  // do projeto (por exemplo, falta de lockfile), que ficam com o código.
+  function ehDependencia(f) { return f.category === 10 && /^Dependência \S+ \S+ com /.test(f.title); }
   function confirmado(f) { return f.confidence === "confirmed"; }
 
-  function confianca(f) {
-    if (f.kind === "review") {
-      if (ehDependencia(f) && confirmado(f)) return "vulnerabilidade publicada";
-      return f.confidence === "confirmed" ? "confirmado no código" : "indício a revisar";
+  function novoFiltro(extra) {
+    var fl = { sev: {}, modo: "todos", busca: "", arquivo: "", origem: "codigo" };
+    Object.keys(extra || {}).forEach(function (k) { fl[k] = extra[k]; });
+    return fl;
+  }
+
+  // Leva para a lista já filtrada. Se só houver bibliotecas no resultado, abre nelas.
+  function verAchados(e, extra) {
+    e.filtro = novoFiltro(extra);
+    if (!extra || !extra.origem) {
+      var acha = function () { return e.findings.some(function (f) { return passaFiltro(e, f); }); };
+      if (!acha()) {
+        e.filtro.origem = "dependencias";
+        if (!acha()) e.filtro.origem = "codigo";
+      }
     }
-    return f.confidence === "confirmed" ? "confirmado" : "a revisar";
+    e.aberto = "";
+    e.dom.busca = null;
+    if (e.aba === "achados") { e.painelDe = ""; marcar("achados"); }
+    abrirSecao(e, "achados");
   }
 
   function abrirAchado(e, id) {
+    var f = e.findings.filter(function (x) { return x.id === id; })[0];
+    e.filtro = novoFiltro({ origem: f && ehDependencia(f) ? "dependencias" : "codigo" });
     e.aberto = id;
-    e.aba = "achados";
-    e.filtro = { sev: {}, soConfirmados: false, busca: "", arquivo: "" };
-    marcar("abas", "achados");
+    e.detalheAberto = true;
+    abrirSecao(e, "achados");
   }
 
 
@@ -1350,14 +1677,10 @@
     return el;
   }
   function largura(el, pct) { el.style.width = Math.max(0, Math.min(100, pct)) + "%"; return el; }
-  function pct(n, total) { return total ? Math.round(n * 100 / total) : 0; }
   function contar(lista) {
     var c = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
     lista.forEach(function (f) { c[f.severity] = (c[f.severity] || 0) + 1; });
     return c;
-  }
-  function faixaRisco(v) {
-    return v >= 90 ? "critical" : (v >= 70 ? "high" : (v >= 40 ? "medium" : (v > 0 ? "low" : "info")));
   }
   function faixaCvss(v) {
     return v >= 9 ? "critical" : (v >= 7 ? "high" : (v >= 4 ? "medium" : (v > 0 ? "low" : "info")));
@@ -1395,45 +1718,6 @@
     return ol;
   }
 
-  function legenda(cont, descricoes) {
-    var total = SEVS.reduce(function (a, s) { return a + cont[s]; }, 0);
-    var ul = h("ul", { class: "legenda" });
-    SEVS.forEach(function (s) {
-      if (!cont[s] && s === "info") return;
-      ul.appendChild(h("li", { class: cont[s] ? "" : "zero" },
-        h("span", { class: "sev " + s }, SEV[s]),
-        h("b", null, num(cont[s])),
-        h("span", { class: "fraco" }, pct(cont[s], total) + "%"),
-        descricoes ? h("small", null, descricoes[s]) : null));
-    });
-    return ul;
-  }
-
-  // Medidor semicircular de 0 a 100.
-  function medidor(valor, rotulo) {
-    var faixa = faixaRisco(valor);
-    var r = 80, cx = 100, cy = 96, comp = Math.PI * r;
-    function arco() { return "M " + (cx - r) + " " + cy + " A " + r + " " + r + " 0 0 1 " + (cx + r) + " " + cy; }
-    var fundo = svg("path", { d: arco(), class: "med-fundo", fill: "none" });
-    var valorArco = svg("path", { d: arco(), class: "med-valor " + faixa, fill: "none",
-      "stroke-dasharray": comp, "stroke-dashoffset": comp * (1 - Math.min(valor, 100) / 100) });
-    var marcas = [0, 40, 70, 90].map(function (m) {
-      var ang = Math.PI * (1 - m / 100);
-      return svg("line", { x1: cx + (r - 15) * Math.cos(ang), y1: cy - (r - 15) * Math.sin(ang),
-                           x2: cx + (r - 22) * Math.cos(ang), y2: cy - (r - 22) * Math.sin(ang),
-                           class: "med-marca" });
-    });
-    var g = svg("svg", { viewBox: "0 0 200 112", class: "medidor", role: "img",
-                         "aria-label": rotulo + ": " + Math.round(valor) + " de 100" },
-      svg("title", {}, rotulo + ": " + Math.round(valor) + " de 100"), fundo, valorArco);
-    marcas.forEach(function (m) { g.appendChild(m); });
-    g.appendChild(svg("text", { x: cx, y: cy - 14, class: "med-num", "text-anchor": "middle" },
-                      String(Math.round(valor))));
-    g.appendChild(svg("text", { x: cx, y: cy + 2, class: "med-sub", "text-anchor": "middle" },
-                      "de 100"));
-    return g;
-  }
-
   // Histograma do CVSS, de 0 a 10, uma coluna por ponto.
   function histogramaCvss(lista) {
     var bins = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -1460,39 +1744,6 @@
       h("p", { class: "eixo-nota" }, "nota CVSS 3.1 (baixa até 3,9; média até 6,9; alta até 8,9; crítica a partir de 9)"));
   }
 
-  // Esforço de correção somado a partir das estimativas de cada achado.
-  function horas(txt) {
-    var m = /(\d+(?:[.,]\d+)?)\s*(?:a\s*(\d+(?:[.,]\d+)?))?\s*(min|hora|h\b|dia)/i.exec(txt || "");
-    if (!m) return null;
-    var a = parseFloat(m[1].replace(",", ".")), b = m[2] ? parseFloat(m[2].replace(",", ".")) : a;
-    var mult = /^min/i.test(m[3]) ? 1 / 60 : (/^dia/i.test(m[3]) ? 8 : 1);
-    return [a * mult, b * mult];
-  }
-  function esforco(lista) {
-    var r = { min: 0, max: 0, estimar: 0, por: {} };
-    lista.forEach(function (f) {
-      var x = horas(f.fix_effort);
-      var pr = f.fix_priority || "A definir";
-      var p = r.por[pr] || (r.por[pr] = { n: 0, min: 0, max: 0 });
-      p.n++;
-      if (!x) { r.estimar++; return; }
-      r.min += x[0]; r.max += x[1]; p.min += x[0]; p.max += x[1];
-    });
-    return r;
-  }
-  function faixaHoras(a, b) {
-    a = Math.round(a); b = Math.round(b);
-    if (!b) return "menos de 1 hora";
-    return a === b ? plural(a, "hora", "horas") : num(a) + " a " + num(b) + " horas";
-  }
-
-  var EXPLICA = {
-    critical: "Pode permitir acesso a dados ou contas sem login.",
-    high: "Falha séria, explorável em condição realista.",
-    medium: "Impacto limitado ou depende de outra falha.",
-    low: "Boa prática ou defesa adicional.",
-    info: "Observação, sem impacto direto."
-  };
   var NIVEL = {
     critical: ["Risco crítico", "Há falhas que permitem acesso a dados ou contas sem autenticação. A correção delas deve vir antes de qualquer publicação."],
     high: ["Risco alto", "Há falhas sérias, exploráveis em condições realistas. Recomenda-se corrigi-las antes da próxima versão."],
@@ -1509,339 +1760,227 @@
   };
 
   function cartao(titulo, sub) {
-    var c = h("section", { class: "cartao" }, h("h3", null, titulo));
+    var c = h("section", { class: "cartao" }, h("h2", null, titulo));
     if (sub) c.appendChild(h("p", { class: "cartao-sub" }, sub));
     for (var i = 2; i < arguments.length; i++) acrescentar(c, arguments[i]);
     return c;
   }
 
-  function lerVisao() {
-    try { return localStorage.getItem("openklock.visao") === "tecnica" ? "tecnica" : "executiva"; }
-    catch (x) { return "executiva"; }
+  // ---- visão geral
+
+  // Números da execução: ao vivo chegam por evento; depois, vêm da auditoria guardada.
+  function superficie(e) {
+    var viva = e.surface || {};
+    return viva.files ? viva : ((e.scan && e.scan.surface) || viva);
   }
 
-  // ---- aba: visão geral
+  function emAberto(f) { return !f.triage; }
 
   function abaVisao(e, caixa) {
     limpar(caixa);
-    if (!S.visao) S.visao = lerVisao();
-    var cont = contar(e.findings);
-    // O nível de risco considera só o que foi confirmado. Indício não vira alarme: sem
-    // nenhum confirmado, o medidor mostra o maior indício, marcado como "a confirmar".
-    var base = e.findings.filter(confirmado);
-    if (!base.length) base = e.findings;
-    var maior = 0;
-    base.forEach(function (f) { maior = Math.max(maior, f.risk_score || 0); });
-
-    var seletor = h("div", { class: "visoes", role: "group", "aria-label": "Tipo de leitura" });
-    [["executiva", "Visão executiva", "para gestão: risco, prioridade e esforço"],
-     ["tecnica", "Visão técnica", "para quem corrige: categorias, CVSS, OWASP e CWE"]]
-      .forEach(function (v) {
-        seletor.appendChild(h("button", { type: "button",
-          "aria-pressed": S.visao === v[0] ? "true" : "false",
-          onclick: function () {
-            S.visao = v[0];
-            try { localStorage.setItem("openklock.visao", v[0]); } catch (x) { /* sem armazenamento */ }
-            abaVisao(e, caixa);
-          } }, h("b", null, v[1]), h("small", null, v[2])));
-      });
-    caixa.appendChild(seletor);
-
     if (e.status === "error" && e.error) {
       caixa.appendChild(h("p", { class: "aviso erro" }, e.error));
     }
-    if (S.visao === "tecnica") visaoTecnica(e, caixa, cont, maior);
-    else visaoExecutiva(e, caixa, cont, maior);
-
-    var lim = e.scan && e.scan.limitations;
-    if (lim && lim.length) {
-      var ul = h("ul", { class: "linhas" });
-      lim.forEach(function (x) { ul.appendChild(h("li", null, x)); });
-      caixa.appendChild(h("div", { class: "bloco" },
-        h("h3", null, "Limitações desta execução"), ul));
-    }
-  }
-
-  function visaoExecutiva(e, caixa, cont, maior) {
-    var total = e.findings.length;
-    var confirmados = e.findings.filter(confirmado);
-    var soIndicios = total > 0 && !confirmados.length;
-    var contConf = contar(confirmados.length ? confirmados : e.findings);
-    var pior = SEVS.filter(function (s) { return contConf[s]; })[0] || "info";
-    var nivel = soIndicios ? ["Indícios a revisar", "Nenhuma falha foi confirmada ainda. " +
-      "Os itens encontrados são indícios da busca por padrões e precisam de revisão. Com " +
-      "IA conectada, cada um é lido e confirmado ou descartado."] : NIVEL[pior];
-    if (soIndicios) pior = "indicio";
-    var emAndamento = !e.terminou;
-    var nIndicios = total - confirmados.length;
-
-    var risco = cartao("Nível de risco", null,
-      h("div", { class: "nivel" },
-        medidor(maior, "Maior risco"),
-        h("div", null,
-          h("p", { class: "nivel-nome " + pior }, emAndamento && !total ? "Em análise" : nivel[0]),
-          h("p", { class: "nivel-texto" }, emAndamento && !total
-            ? "O resultado aparece aqui conforme as verificações terminam."
-            : nivel[1]),
-          h("p", { class: "nivel-rodape" }, (soIndicios
-            ? "O medidor mostra a nota do indício mais grave, ainda a confirmar, "
-            : "O medidor mostra a nota da falha confirmada mais grave, ") +
-            "de 0 a 100, combinando gravidade técnica e facilidade de exploração." +
-            (!soIndicios && nIndicios ? " " + plural(nIndicios, "indício a revisar não entra",
-              "indícios a revisar não entram") + " nessa conta." : "")))));
-
-    var dist = cartao("Falhas por gravidade",
-      total ? plural(total, "falha encontrada", "falhas encontradas") : "Nenhuma falha até agora",
-      total ? h("div", { class: "pilha" }, trilho(cont, total)) : null,
-      legenda(cont, EXPLICA));
-    caixa.appendChild(h("div", { class: "cartoes duas-col" }, risco, dist));
+    if (!e.findings.length && e.status !== "done") return;
+    caixa.appendChild(faixaDeRisco(e));
     var comp = comparacao(e);
     if (comp) caixa.appendChild(comp);
-
-    if (total) {
-      var esf = esforco(e.findings);
-      var ordemPr = ["Alta", "Média", "Baixa"].concat(Object.keys(esf.por).filter(function (k) {
-        return ["Alta", "Média", "Baixa"].indexOf(k) < 0; }));
-      var linhasPr = h("ul", { class: "prioridade" });
-      var maxN = Math.max.apply(null, ordemPr.map(function (k) { return esf.por[k] ? esf.por[k].n : 0; }));
-      ordemPr.forEach(function (k) {
-        var p = esf.por[k];
-        if (!p) return;
-        linhasPr.appendChild(h("li", null,
-          h("span", { class: "rot" }, "Prioridade " + k.toLowerCase()),
-          h("span", { class: "tot" }, plural(p.n, "item", "itens")),
-          h("span", { class: "hrs" }, p.max ? faixaHoras(p.min, p.max) : "a estimar"),
-          h("div", { class: "trilho" }, largura(h("i", { class: "seg pr-" + (k === "Alta" ? "alta" : (k === "Média" ? "media" : "baixa")) }), p.n * 100 / maxN))));
-      });
-      var esforcoCard = cartao("Esforço estimado de correção", null,
-        h("p", { class: "grande" }, faixaHoras(esf.min, esf.max)),
-        h("p", { class: "cartao-sub" }, "de trabalho de desenvolvimento, somando as " +
-          "estimativas de cada achado" + (esf.estimar ? " (" + plural(esf.estimar,
-          "item ainda sem estimativa", "itens ainda sem estimativa") + ")" : "") + "."),
-        linhasPr);
-
-      var conf = e.findings.filter(function (f) { return f.confidence === "confirmed"; }).length;
-      var rev = total - conf;
-      var trConf = h("div", { class: "trilho" });
-      if (conf) trConf.appendChild(largura(h("i", { class: "seg confirmado", title: "Confirmados: " + conf }), conf * 100 / total));
-      if (rev) trConf.appendChild(largura(h("i", { class: "seg revisar", title: "A revisar: " + rev }), rev * 100 / total));
-      var confCard = cartao("Quanto já está confirmado", null,
-        h("div", { class: "pilha" }, trConf),
-        h("ul", { class: "legenda" },
-          h("li", null, h("span", { class: "marca confirmado" }), h("b", null, num(conf)),
-            h("span", { class: "fraco" }, pct(conf, total) + "%"),
-            h("small", null, e.mode === "review" ? "Confirmados no código: o trecho caracteriza a falha."
-              : "Confirmados pela ferramenta ou por mais de uma fonte.")),
-          h("li", null, h("span", { class: "marca revisar" }), h("b", null, num(rev)),
-            h("span", { class: "fraco" }, pct(rev, total) + "%"),
-            h("small", null, "Indícios: precisam de revisão antes de virar tarefa."))),
-        e.mode === "review" && rev && !(e.scan && e.scan.ai_provider && e.scan.ai_provider !== "rules")
-          ? h("p", { class: "cartao-sub" }, "Com IA conectada, cada indício é lido e " +
-              "confirmado ou descartado automaticamente.") : null);
-      caixa.appendChild(h("div", { class: "cartoes duas-col" }, esforcoCard, confCard));
-    }
-
-    var ordenados = ordenar(e.findings).sort(function (a, b) {
-      return (confirmado(b) ? 1 : 0) - (confirmado(a) ? 1 : 0); });
-    var top = [], depsNoTopo = 0;
-    ordenados.forEach(function (f) {
-      if (top.length >= 5) return;
-      if (ehDependencia(f)) { if (depsNoTopo >= 2) return; depsNoTopo++; }
-      top.push(f);
-    });
-    var depsFora = e.findings.filter(ehDependencia).length - depsNoTopo;
-    if (top.length) {
-      var corpo = h("tbody");
-      top.forEach(function (f, i) {
-        corpo.appendChild(h("tr", { class: "clicavel", tabindex: "0",
-          onclick: function () { abrirAchado(e, f.id); },
-          onkeydown: function (ev) { if (ev.key === "Enter") abrirAchado(e, f.id); } },
-          h("td", { class: "ordem" }, String(i + 1)),
-          h("td", null, h("b", null, f.title), h("br"),
-            h("span", { class: "sev " + f.severity }, SEV[f.severity]),
-            confirmado(f) ? null : h("span", { class: "fraco" }, "  indício a revisar, "),
-            h("span", { class: "mono fraco" }, "  " + (f.url || f.host))),
-          h("td", { class: "pequeno sub esforco" }, f.fix_effort || "")));
-      });
-      if (depsFora > 0) {
-        var verDeps = function () {
-          abrirAchado(e, ""); e.filtro.origem = "dependencias"; marcar("abas", "achados"); };
-        corpo.appendChild(h("tr", { class: "clicavel agrupado", tabindex: "0", onclick: verDeps,
-          onkeydown: function (ev) { if (ev.key === "Enter") verDeps(); } },
-          h("td", { class: "ordem" }, "+"),
-          h("td", null, h("b", null, "Atualizar mais " + plural(depsFora, "biblioteca",
-            "bibliotecas") + " com vulnerabilidade conhecida"), h("br"),
-            h("span", { class: "fraco" }, "Em geral resolvido de uma vez, atualizando as " +
-              "versões no gerenciador de pacotes (por exemplo, npm audit fix).")),
-          h("td", { class: "pequeno sub esforco" }, "ver lista")));
-      }
-      caixa.appendChild(h("div", { class: "bloco" },
-        h("h3", null, e.final ? "Corrigir primeiro" : "Mais graves até agora"),
-        h("div", { class: "rolavel" }, h("table", { class: "lista prioridades" },
-          h("thead", null, h("tr", null, h("th", null, ""), h("th", null, "Falha"),
-            h("th", null, "Esforço"))), corpo))));
-    }
-
+    var plano = e.scan && e.scan.plan;
+    if (plano && (plano.tasks || []).length) caixa.appendChild(planoDeCorrecao(e, plano));
+    caixa.appendChild(h("div", { class: "cartoes duas-col" }, ondeEstao(e), oQueFoiRevisado(e)));
     if (e.summary) {
-      var res = h("div", { class: "bloco resumo" }, h("h3", null, "Sumário"));
-      e.summary.split(/\n\n+/).forEach(function (p) { res.appendChild(h("p", null, p)); });
-      caixa.appendChild(res);
+      caixa.appendChild(cartao("Resumo da auditoria", null, e.summary.split(/\n\n+/).map(
+        function (p) { return h("p", { class: "texto" }, p); })));
     }
-    if (!total && e.terminou && e.status === "done") {
-      caixa.appendChild(h("p", { class: "vazio" }, "Nenhum achado nas verificações executadas."));
+    var lim = (e.scan && e.scan.limitations) || [];
+    if (lim.length) {
+      caixa.appendChild(h("details", { class: "cartao dobra" },
+        h("summary", null, "O que esta auditoria não verificou"), listaSimples(lim)));
+    }
+    if (e.findings.length) {
+      var corpo = h("div", { class: "tecnico" }), dobra = h("details", { class: "cartao dobra",
+        ontoggle: function () {
+          e.tecnicoAberto = dobra.open;
+          if (dobra.open && !corpo.firstChild) numerosTecnicos(e, corpo);
+        } }, h("summary", null, "Números técnicos: categorias, CVSS, OWASP e CWE"), corpo);
+      if (e.tecnicoAberto) dobra.open = true;
+      caixa.appendChild(dobra);
     }
   }
 
-  function visaoTecnica(e, caixa, cont, maior) {
-    var numeros = h("div", { class: "numeros" });
+  function faixaDeRisco(e) {
+    var abertos = e.findings.filter(emAberto), conf = abertos.filter(confirmado);
+    // A nota considera só o que foi confirmado. Indício não vira alarme: sem nenhum
+    // confirmado, ela mostra o maior indício, dito como tal.
+    var base = conf.length ? conf : abertos, nota = 0, cont = contar(abertos);
+    base.forEach(function (f) { nota = Math.max(nota, f.risk_score || 0); });
+    var pior = SEVS.filter(function (s) { return contar(base)[s]; })[0] || "info";
+    var nivel = abertos.length && !conf.length ? ["Indícios a revisar", "Nenhuma falha foi " +
+      "confirmada ainda. A nota é a do indício mais grave. Com uma IA conectada, cada um é " +
+      "confirmado ou descartado."] : NIVEL[pior];
+    if (!abertos.length && e.findings.length) {
+      nivel = ["Nada em aberto", "Todos os achados foram corrigidos ou marcados como alarme " +
+        "falso. Rode uma nova auditoria para confirmar."];
+    }
+    var ind = abertos.length - conf.length;
+    var barra = h("div", { class: "risco-barra", role: "img", "aria-label": SEVS.filter(
+      function (s) { return cont[s]; }).map(function (s) {
+        return plural(cont[s], FEM[s][0], FEM[s][1]); }).join(", ") });
+    var contas = h("div", { class: "risco-contas" });
     SEVS.forEach(function (s) {
-      numeros.appendChild(h("div", { class: s + (cont[s] ? "" : " zero") },
-        h("span", { class: "n" }, num(cont[s])), h("span", { class: "l" }, SEV[s])));
+      if (!cont[s]) return;
+      var seg = h("i", { class: s });
+      seg.style.flexGrow = String(cont[s]);
+      barra.appendChild(seg);
+      var extra = { sev: {} };
+      extra.sev[s] = true;
+      contas.appendChild(h("button", { type: "button", class: s,
+        onclick: function () { verAchados(e, extra); } },
+        h("b", null, num(cont[s])), FEM[s][cont[s] === 1 ? 0 : 1]));
     });
-    numeros.appendChild(h("div", { class: maior ? "" : "zero" },
-      h("span", { class: "n" }, num(Math.round(maior))),
-      h("span", { class: "l" }, "Maior risco (0 a 100)")));
-    caixa.appendChild(numeros);
+    return h("section", { class: "risco", "aria-label": "Nível de risco" },
+      h("div", null,
+        h("p", { class: "risco-nota" }, h("b", { title: "Nota da falha confirmada mais grave, " +
+          "de 0 a 100" }, String(Math.round(nota))), h("span", null, nivel[0])),
+        h("p", null, nivel[1])),
+      abertos.length ? h("div", null, barra, contas,
+        h("p", { class: "risco-obs" }, !ind ? "Todas confirmadas."
+          : (conf.length ? plural(conf.length, "confirmada", "confirmadas") + ". " +
+             plural(ind, "é indício a revisar e não entra", "são indícios a revisar e não entram") +
+             " na nota." : plural(ind, "indício", "indícios") + ", nenhuma falha confirmada."))) : null);
+  }
 
-    function filtrarArquivo(nome) {
-      return function () {
-        e.aba = "achados";
-        e.filtro = { sev: {}, soConfirmados: false, busca: "", arquivo: nome };
-        marcar("abas", "achados");
-      };
-    }
-    function filtrarBusca(txt) {
-      return function () {
-        e.aba = "achados";
-        e.filtro = { sev: {}, soConfirmados: false, busca: txt, arquivo: "" };
-        marcar("abas", "achados");
-      };
-    }
+  // ---- plano de correção: poucas tarefas, na ordem de fazer (montado em backend/plano.py)
 
-    // Por categoria (auditoria) ou por host (scan)
-    var principal;
-    if (e.mode === "review") {
-      var porCat = {};
-      e.findings.forEach(function (f) {
-        var k = f.category || 0;
-        (porCat[k] = porCat[k] || { nome: f.category_name || "Outros", lista: [] }).lista.push(f);
-      });
-      var linhasCat = [];
-      (S.meta && S.meta.categories ? S.meta.categories : []).forEach(function (c) {
-        var x = porCat[c.number];
-        linhasCat.push({ rotulo: (c.number < 10 ? "0" : "") + c.number + " " + c.name,
-          dica: c.name, cont: contar(x ? x.lista : []),
-          acao: x ? filtrarBusca(c.name) : null });
-      });
-      if (!linhasCat.length) {
-        Object.keys(porCat).forEach(function (k) {
-          linhasCat.push({ rotulo: porCat[k].nome, cont: contar(porCat[k].lista),
-                           acao: filtrarBusca(porCat[k].nome) });
+  function achadosDaTarefa(e, t) {
+    return (t.findings || []).map(function (id) {
+      return e.findings.filter(function (f) { return f.id === id; })[0];
+    }).filter(Boolean);
+  }
+
+  function planoDeCorrecao(e, plano) {
+    var ol = h("ol", { class: "plano" });
+    plano.tasks.forEach(function (t, i) {
+      var fs = achadosDaTarefa(e, t);
+      var abrir = function () {
+        if (t.kind === "bibliotecas") verAchados(e, { origem: "dependencias" });
+        else if (t.kind === "indicios") verAchados(e, { origem: "codigo", modo: "indicios" });
+        else if (fs.length === 1) abrirAchado(e, fs[0].id);
+        else verAchados(e, t.kind === "segredos" ? { origem: "codigo", modo: "confirmados",
+          busca: (fs[0] || {}).category_name || "" } : { origem: "codigo", modo: "confirmados",
+          busca: (fs[0] || {}).category_name || "" });
+      };
+      var acao;
+      if (t.kind === "indicios") {
+        acao = h("button", { type: "button", class: "botao suave", onclick: abrir }, "Revisar");
+      } else {
+        acao = h("button", { type: "button", class: "botao suave" }, "Copiar prompt");
+        acao.addEventListener("click", function () {
+          copiar(promptTarefa(t, fs), acao, "Copiar prompt");
         });
       }
-      principal = cartao("Achados por categoria", "As 14 categorias do catálogo. Clique para filtrar.",
-        barras(linhasCat));
-    } else {
-      var porHost = {};
-      e.findings.forEach(function (f) { (porHost[f.host || "alvo"] = porHost[f.host || "alvo"] || []).push(f); });
-      var hosts = Object.keys(porHost).sort(function (a, b) { return porHost[b].length - porHost[a].length; });
-      principal = cartao("Achados por host", "Hosts com mais achados. Clique para filtrar.",
-        barras(hosts.slice(0, 12).map(function (k) {
-          return { rotulo: k, cont: contar(porHost[k]), acao: filtrarArquivo(k) };
-        }), "Nenhum achado até agora."));
+      ol.appendChild(h("li", null, h("span", { class: "ordem" }, String(i + 1)),
+        h("div", { class: "tarefa" }, h("button", { type: "button", class: "titulo-tarefa",
+          onclick: abrir }, t.title), h("p", null, t.detail)),
+        h("span", { class: "horas" }, t.effort), acao));
+    });
+    var tudo = h("button", { type: "button", class: "botao sec" }, "Copiar tudo em um prompt");
+    tudo.addEventListener("click", function () {
+      copiar(promptPlano(e, plano), tudo, "Copiar tudo em um prompt");
+    });
+    var feitos = [];
+    if (plano.fixed) feitos.push(plural(plano.fixed, "corrigido", "corrigidos"));
+    if (plano.false_positives) {
+      feitos.push(plural(plano.false_positives, "alarme falso", "alarmes falsos"));
     }
-    var cvss = cartao("Distribuição do CVSS", "Quantos achados em cada faixa de nota.",
-      histogramaCvss(e.findings));
-    caixa.appendChild(h("div", { class: "cartoes" }, principal));
+    return h("section", { class: "cartao sem-lado" },
+      h("div", { class: "cartao-topo" }, h("div", null, h("h2", null, "Plano de correção"),
+        h("p", { class: "cartao-sub" }, plural(plano.open, "achado em aberto", "achados em aberto") +
+          " em " + plural(plano.tasks.length, "tarefa", "tarefas") + ". Esforço total de " +
+          plano.effort + "." + (feitos.length ? " Já resolvidos: " + feitos.join(" e ") + "." : ""))),
+        tudo), ol);
+  }
 
-    // OWASP Top 10
-    var porOwasp = {};
-    e.findings.forEach(function (f) {
+  function ondeEstao(e) {
+    var por = {};
+    e.findings.filter(emAberto).forEach(function (f) {
+      if (ehDependencia(f)) return;
+      var k = f.category_name || "Outros";
+      por[k] = (por[k] || 0) + 1;
+    });
+    var nomes = Object.keys(por).sort(function (a, b) { return por[b] - por[a]; });
+    if (!nomes.length) {
+      return cartao("Onde estão no seu código", null,
+        h("p", { class: "vazio" }, "Nenhuma falha no código do projeto."));
+    }
+    var max = por[nomes[0]], ol = h("ol", { class: "barras" });
+    nomes.slice(0, 7).forEach(function (k) {
+      ol.appendChild(h("li", null,
+        h("button", { type: "button", class: "rot", onclick: function () {
+          verAchados(e, { busca: k, origem: "codigo" }); } }, k),
+        h("div", { class: "trilho" }, largura(h("i"), por[k] * 100 / max)),
+        h("span", { class: "tot" }, num(por[k]))));
+    });
+    return cartao("Onde estão no seu código", null, ol);
+  }
+
+  function oQueFoiRevisado(e) {
+    var su = superficie(e), scan = e.scan || {}, mapa = dadoExec(e, "project_map");
+    var ai = (S.saude && S.saude.ai) || {}, lidos = su.reviewed || scan.files_reviewed || 0;
+    var ind = e.findings.filter(function (f) { return emAberto(f) && !confirmado(f); }).length;
+    var grade = h("div", { class: "fatos" });
+    [[su.files || scan.files_total, "arquivos"],
+     [mapa && mapa.resumo ? mapa.resumo.entradas : undefined, "pontos de entrada"],
+     [su.dependencies, "bibliotecas"], [lidos, "arquivos lidos por IA"]].forEach(function (x) {
+      if (x[0] === undefined) return;
+      grade.appendChild(h("div", null, h("b", null, num(x[0])), h("span", null, x[1])));
+    });
+    return cartao("O que foi revisado", null, grade,
+      !lidos && ind && !ESTATICO ? h("p", { class: "nota" }, ai.configured
+        ? "Esta auditoria rodou sem IA. Rode de novo para confirmar ou descartar os indícios."
+        : ["Com uma IA conectada, " + (ind === 1 ? "o indício é confirmado ou descartado. "
+             : "os " + num(ind) + " indícios são confirmados ou descartados. "),
+           h("a", { class: "link", href: rota("ia") }, "Conectar IA")]) : null);
+  }
+
+  // Detalhe para quem trabalha com segurança. Fica dobrado para não competir com o plano.
+  function numerosTecnicos(e, caixa) {
+    var lista = e.findings.filter(emAberto);
+    function buscar(txt) { return function () { verAchados(e, { busca: txt }); }; }
+    var porCat = {};
+    lista.forEach(function (f) { (porCat[f.category || 0] = porCat[f.category || 0] || []).push(f); });
+    var linhasCat = ((S.meta && S.meta.categories) || []).map(function (c) {
+      var x = porCat[c.number];
+      return { rotulo: c.name, cont: contar(x || []), acao: x ? buscar(c.name) : null };
+    });
+    var porOwasp = {}, porCwe = {}, porArq = {};
+    lista.forEach(function (f) {
       var m = /A(\d{2}):20\d\d/.exec(f.owasp || "");
       if (m) (porOwasp["A" + m[1]] = porOwasp["A" + m[1]] || []).push(f);
+      if (f.cwe) {
+        var id = f.cwe.split(":")[0];
+        (porCwe[id] = porCwe[id] || { nome: f.cwe, lista: [] }).lista.push(f);
+      }
+      if (f.file) (porArq[f.file] = porArq[f.file] || []).push(f);
     });
-    var owasp = cartao("OWASP Top 10 (2021)", "Onde os achados se encaixam na referência mais usada do mercado.",
-      barras(Object.keys(OWASP_NOMES).map(function (k) {
-        return { rotulo: k + " " + OWASP_NOMES[k], cont: contar(porOwasp[k] || []),
-                 acao: porOwasp[k] ? filtrarBusca(k) : null };
-      }), null, "rot-largo"));
-
-    // CWE mais frequentes
-    var porCwe = {};
-    e.findings.forEach(function (f) {
-      if (!f.cwe) return;
-      var id = f.cwe.split(":")[0];
-      (porCwe[id] = porCwe[id] || { nome: f.cwe, lista: [] }).lista.push(f);
-    });
-    var cwes = Object.keys(porCwe).sort(function (a, b) {
-      return porCwe[b].lista.length - porCwe[a].lista.length; }).slice(0, 8);
-    var cwe = cartao("CWE mais frequentes", "Tipos de fraqueza, pela classificação do MITRE.",
-      barras(cwes.map(function (k) {
-        return { rotulo: porCwe[k].nome, cont: contar(porCwe[k].lista), acao: filtrarBusca(k) };
+    function parte(titulo, conteudo) {
+      caixa.appendChild(h("section", null, h("h3", null, titulo), conteudo));
+    }
+    parte("Categorias do catálogo", barras(linhasCat));
+    parte("Notas CVSS 3.1", histogramaCvss(lista));
+    parte("OWASP Top 10 (2021)", barras(Object.keys(OWASP_NOMES).map(function (k) {
+      return { rotulo: k + " " + OWASP_NOMES[k], cont: contar(porOwasp[k] || []),
+               acao: porOwasp[k] ? buscar(k) : null };
+    })));
+    parte("CWE mais frequentes", barras(Object.keys(porCwe).sort(function (a, b) {
+      return porCwe[b].lista.length - porCwe[a].lista.length; }).slice(0, 10).map(function (k) {
+        return { rotulo: porCwe[k].nome, cont: contar(porCwe[k].lista), acao: buscar(k) };
       }), "Nenhum achado com CWE."));
-    caixa.appendChild(h("div", { class: "cartoes duas-col" }, cvss, owasp));
-    caixa.appendChild(h("div", { class: "cartoes" }, cwe));
-
-    if (e.mode === "review") {
-      var porArq = {};
-      e.findings.forEach(function (f) { if (f.file) (porArq[f.file] = porArq[f.file] || []).push(f); });
-      var arqs = Object.keys(porArq).sort(function (a, b) {
-        return porArq[b].length - porArq[a].length; }).slice(0, 10);
-      if (arqs.length) {
-        caixa.appendChild(h("div", { class: "cartoes" }, cartao("Arquivos com mais achados",
-          "Onde concentrar a revisão. Clique para ver os achados do arquivo.",
-          barras(arqs.map(function (k) {
-            return { rotulo: k, cont: contar(porArq[k]), acao: filtrarArquivo(k) };
-          })))));
-      }
-    }
-
-    if (e.mode === "review") {
-      var cats = e.stages.filter(function (s) { return /^\d+\. /.test(s.name); });
-      if (cats.length) {
-        var tb = h("tbody");
-        cats.forEach(function (s) {
-          var n = parseInt(s.name, 10);
-          var meus = e.findings.filter(function (f) { return f.category === n; });
-          var c = {};
-          meus.forEach(function (f) { c[f.severity] = (c[f.severity] || 0) + 1; });
-          var resultado = s.state === "start" ? h("span", { class: "sub" }, "verificando")
-            : (s.state === "" ? h("span", { class: "fraco" }, "na fila")
-              : (meus.length ? resumoSeveridades(c)
-                : h("span", { class: "fraco" }, "sem achados")));
-          tb.appendChild(h("tr", null,
-            h("td", { class: "fraco estreita" }, (n < 10 ? "0" : "") + n),
-            h("td", null, s.name.replace(/^\d+\. /, "")), h("td", null, resultado)));
-        });
-        caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Categorias verificadas"),
-          h("table", { class: "lista" }, tb)));
-      }
-    }
-
-    var fatos = [];
-    var su = e.surface || {};
-    if (e.mode === "review") {
-      fatos = [["files", "arquivos"], ["lines", "linhas"], ["routes", "rotas de servidor"],
-               ["candidates", "indícios"], ["dependencies", "dependências"],
-               ["reviewed", "lidos pela IA"]];
-    } else {
-      fatos = [["subdomains", "subdomínios"], ["live_hosts", "hosts ativos"],
-               ["open_ports", "portas abertas"], ["technologies", "tecnologias"],
-               ["urls", "URLs"], ["parameters", "parâmetros"],
-               ["sensitive_files", "arquivos sensíveis"], ["secrets_js", "segredos em JS"],
-               ["s3_buckets", "buckets"], ["supabase_endpoints", "endpoints Supabase"]];
-    }
-    var grade = h("div", { class: "fatos" });
-    fatos.forEach(function (f) {
-      if (su[f[0]] !== undefined) {
-        grade.appendChild(h("div", null, h("b", null, num(su[f[0]])), h("span", null, f[1])));
-      }
-    });
-    if (grade.children.length) {
-      caixa.appendChild(h("div", { class: "bloco" },
-        h("h3", null, e.mode === "review" ? "Código analisado" : "Superfície mapeada"), grade));
-    }
-
+    parte("Arquivos com mais achados", barras(Object.keys(porArq).sort(function (a, b) {
+      return porArq[b].length - porArq[a].length; }).slice(0, 10).map(function (k) {
+        return { rotulo: k, cont: contar(porArq[k]),
+                 acao: function () { verAchados(e, { arquivo: k }); } };
+      })));
     if (e.stack) {
       var dl = h("dl", { class: "pares" });
       [["linguagens", "Linguagens"], ["frameworks", "Frameworks"],
@@ -1851,159 +1990,392 @@
         .forEach(function (p) {
           var v = e.stack[p[0]] || [];
           if (!v.length) return;
-          var txt = p[0] === "linguagens"
+          dl.appendChild(h("div", null, h("dt", null, p[1]), h("dd", null, p[0] === "linguagens"
             ? v.map(function (l) { return l.nome + " (" + l.arquivos + ")"; }).join(", ")
-            : v.join(", ");
-          dl.appendChild(h("div", null, h("dt", null, p[1]), h("dd", null, txt)));
+            : v.join(", "))));
         });
-      if (dl.children.length) {
-        caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Stack identificada"), dl));
-      }
+      if (dl.children.length) parte("Tecnologias identificadas", dl);
     }
-
     var u = e.usage || {};
     if (u.calls || u.engine_tokens) {
-      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Uso da IA"),
-        h("p", { class: "sub" },
-          plural(u.calls || 0, "chamada", "chamadas") + ", " +
-          num(u.input_tokens) + " tokens de entrada" +
-          (u.cached_tokens ? " (mais " + num(u.cached_tokens) + " lidos do cache)" : "") +
-          " e " + num(u.output_tokens) + " de saída" +
-          (u.engine_tokens ? "; o motor usou " + num(u.engine_tokens) + " tokens" : "") + ".")));
-    }
-
-    if (e.summary) {
-      var res = h("div", { class: "bloco resumo" }, h("h3", null, "Sumário"));
-      e.summary.split(/\n\n+/).forEach(function (p) { res.appendChild(h("p", null, p)); });
-      caixa.appendChild(res);
+      parte("Uso da IA", h("p", null, plural(u.calls || 0, "chamada", "chamadas") + ", " +
+        num(u.input_tokens) + " tokens de entrada" +
+        (u.cached_tokens ? " (mais " + num(u.cached_tokens) + " lidos do cache)" : "") +
+        " e " + num(u.output_tokens) + " de saída" +
+        (u.engine_tokens ? "; o motor usou " + num(u.engine_tokens) + " tokens" : "") + "."));
     }
   }
 
-  // ---- aba: achados
+  // ---- achados
 
-  function passaFiltro(e, f) {
+  function passaFiltro(e, f, semModo) {
     var fl = e.filtro;
-    var algum = SEVS.some(function (s) { return fl.sev[s]; });
-    if (algum && !fl.sev[f.severity]) return false;
-    if (fl.soConfirmados && f.confidence !== "confirmed") return false;
-    if (fl.soNovas && !novaDesdeAnterior(e, f)) return false;
-    if (fl.origem === "codigo" && ehDependencia(f)) return false;
-    if (fl.origem === "dependencias" && !ehDependencia(f)) return false;
-    if (fl.arquivo && f.file !== fl.arquivo && f.host !== fl.arquivo) return false;
+    if ((fl.origem === "dependencias") !== ehDependencia(f)) return false;
+    if (SEVS.some(function (s) { return fl.sev[s]; }) && !fl.sev[f.severity]) return false;
+    if (!semModo && fl.modo === "confirmados" && !confirmado(f)) return false;
+    if (!semModo && fl.modo === "indicios" && confirmado(f)) return false;
+    if (!semModo && fl.modo === "novas" && !novaDesdeAnterior(e, f)) return false;
+    if (fl.arquivo && f.file !== fl.arquivo) return false;
     if (fl.busca) {
-      var alvo = (f.title + " " + f.url + " " + f.host + " " + (f.cwe || "") + " " +
-                  (f.owasp || "") + " " + (f.category_name || "") + " " +
-                  (f.vid || "")).toLowerCase();
+      var alvo = (f.title + " " + f.url + " " + (f.cwe || "") + " " + (f.owasp || "") + " " +
+                  (f.category_name || "") + " " + (f.vid || "")).toLowerCase();
       if (alvo.indexOf(fl.busca.toLowerCase()) < 0) return false;
     }
     return true;
   }
 
   function abaAchados(e, caixa, primeira) {
-    var lista;
-    if (primeira) {
-      var filtros = h("div", { class: "filtros" });
-      e.dom.filtros = filtros;
-      e.dom.listaAchados = h("div", { class: "achados" });
-      var busca = h("input", { type: "text", placeholder: "Buscar por título, arquivo ou CWE",
-        "aria-label": "Buscar achados", value: e.filtro.busca,
-        oninput: function () { e.filtro.busca = busca.value; preencherAchados(e); } });
-      e.dom.busca = busca;
-      caixa.appendChild(filtros);
-      caixa.appendChild(e.dom.listaAchados);
+    var d = e.dom;
+    if (primeira || !d.achados || !caixa.contains(d.achados)) {
+      d.origem = h("div");
+      d.achados = h("div");
+      limpar(caixa);
+      caixa.appendChild(d.origem);
+      caixa.appendChild(d.achados);
+      d.achadosDe = "";
     }
-    lista = e.dom.filtros;
-    var busca2 = e.dom.busca;
-    limpar(lista);
-    var contagem = {};
-    e.findings.forEach(function (f) { contagem[f.severity] = (contagem[f.severity] || 0) + 1; });
-    SEVS.forEach(function (s) {
-      if (!contagem[s]) return;
-      lista.appendChild(h("button", { type: "button", class: "tog " + s,
-        "aria-pressed": e.filtro.sev[s] ? "true" : "false", onclick: function () {
-          e.filtro.sev[s] = !e.filtro.sev[s]; marcar("achados");
-        } }, SEV[s] + " " + contagem[s]));
-    });
-    // Origem: código do projeto ou bibliotecas de terceiros. Num projeto com muitas
-    // dependências desatualizadas, elas tomam a lista; o filtro separa as duas leituras.
-    var nDeps = e.findings.filter(ehDependencia).length;
-    if (nDeps && nDeps < e.findings.length) {
-      [["codigo", "No código", e.findings.length - nDeps],
-       ["dependencias", "Bibliotecas", nDeps]].forEach(function (o) {
-        lista.appendChild(h("button", { type: "button", class: "tog neutro",
-          "aria-pressed": e.filtro.origem === o[0] ? "true" : "false", onclick: function () {
-            e.filtro.origem = e.filtro.origem === o[0] ? "" : o[0]; marcar("achados");
-          } }, o[1] + " " + num(o[2])));
-      });
+    var nDeps = e.findings.filter(ehDependencia).length, nCod = e.findings.length - nDeps;
+    limpar(d.origem);
+    if (!e.findings.length) {
+      d.achadosDe = "";
+      limpar(d.achados).appendChild(h("p", { class: "vazio" }, e.terminou
+        ? "Nenhum achado nesta auditoria."
+        : "Os achados aparecem aqui conforme são encontrados."));
+      return;
     }
-    var nNovas = e.findings.filter(function (f) { return novaDesdeAnterior(e, f); }).length;
-    if (nNovas) {
-      lista.appendChild(h("button", { type: "button", class: "tog neutro",
-        "aria-pressed": e.filtro.soNovas ? "true" : "false", onclick: function () {
-          e.filtro.soNovas = !e.filtro.soNovas; marcar("achados");
-        } }, "Novas " + num(nNovas)));
+    if (e.filtro.origem === "codigo" && !nCod) e.filtro.origem = "dependencias";
+    if (nDeps && nCod) {
+      d.origem.appendChild(alternador([["codigo", "No seu código", nCod],
+        ["dependencias", "Bibliotecas", nDeps]], e.filtro.origem, "Origem do achado",
+        function (o) { e.filtro = novoFiltro({ origem: o }); d.achadosDe = "";
+                       abaAchados(e, caixa, false); }));
     }
-    lista.appendChild(h("button", { type: "button", class: "tog neutro",
-      "aria-pressed": e.filtro.soConfirmados ? "true" : "false", onclick: function () {
-        e.filtro.soConfirmados = !e.filtro.soConfirmados; marcar("achados");
-      } }, "Só confirmados"));
-    if (e.filtro.arquivo) {
-      lista.appendChild(h("button", { type: "button", class: "tog neutro",
-        "aria-pressed": "true", onclick: function () {
-          e.filtro.arquivo = ""; marcar("achados");
-        } }, "Somente " + e.filtro.arquivo + " (limpar)"));
-    }
-    lista.appendChild(busca2);
-    preencherAchados(e);
+    if (e.filtro.origem === "dependencias") listaBibliotecas(e, d.achados);
+    else ladoALado(e, d.achados);
   }
 
-  function preencherAchados(e) {
-    var caixa = limpar(e.dom.listaAchados);
-    var visiveis = ordenar(e.findings).filter(function (f) { return passaFiltro(e, f); });
-    if (!e.findings.length) {
-      caixa.appendChild(h("p", { class: "vazio" }, e.terminou
-        ? "Nenhum achado nesta execução." : "Os achados aparecem aqui conforme são " +
-          "encontrados."));
-      return;
+  // Filtros ligados por outra tela (gravidade, arquivo), com o botão de limpar.
+  function filtroAtivo(e, aoLimpar) {
+    var fl = e.filtro, sevs = SEVS.filter(function (s) { return fl.sev[s]; });
+    if (!sevs.length && !fl.arquivo) return null;
+    var texto = sevs.length ? "Só gravidade " + sevs.map(function (s) {
+      return FEM[s][0]; }).join(" e ") : "";
+    if (fl.arquivo) texto += (texto ? ", em " : "Só em ") + fl.arquivo;
+    return h("p", { class: "filtro-ativo" }, h("span", null, texto),
+      h("button", { type: "button", class: "link", onclick: function () {
+        fl.sev = {}; fl.arquivo = ""; aoLimpar(); } }, "Limpar"));
+  }
+
+  function campoBusca(e, dica, aoMudar) {
+    var campo = h("input", { type: "search", placeholder: dica, "aria-label": dica,
+      value: e.filtro.busca, oninput: function () { e.filtro.busca = campo.value; aoMudar(); } });
+    return campo;
+  }
+
+  function ladoALado(e, caixa) {
+    var d = e.dom;
+    if (d.achadosDe !== "codigo") {
+      d.achadosDe = "codigo";
+      d.filtros = h("div");
+      d.lista = h("div", { class: "lista-achados", onkeydown: function (ev) {
+        if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+        ev.preventDefault();
+        andarAchado(e, ev.key === "ArrowDown" ? 1 : -1, true);
+      } });
+      d.detalhe = h("article", { class: "detalhe" });
+      d.lado = h("div", { class: "lado-a-lado" + (e.detalheAberto ? " com-detalhe" : "") },
+        h("section", { class: "cartao coluna-lista", "aria-label": "Lista de achados" },
+          campoBusca(e, "Buscar por título, arquivo ou CWE", function () { preencherLista(e); }),
+          d.filtros, d.lista), d.detalhe);
+      limpar(caixa).appendChild(d.lado);
+      d.detalheDe = "";
     }
-    if (!visiveis.length) {
-      caixa.appendChild(h("p", { class: "vazio" }, "Nenhum achado com este filtro."));
-      return;
-    }
-    if (e.terminou && visiveis[0].kind === "review") {
-      var lote = visiveis.slice(0, 25);
-      caixa.appendChild(h("div", { class: "prompt-geral" },
-        blocoPrompt(promptVarias(lote), "Copiar prompt para corrigir " +
-          (lote.length === 1 ? "esta falha" : "estas " + lote.length + " falhas")),
-        visiveis.length > 25 ? h("p", { class: "sub pequeno" }, "O prompt leva as 25 " +
-          "primeiras da lista, para não ficar grande demais para a ferramenta de IA. Use " +
-          "os filtros para escolher outras.") : null));
-    }
-    visiveis.forEach(function (f) {
-      var aberto = e.aberto === f.id;
-      var item = h("div", { class: "achado" + (aberto ? " aberto" : "") +
-          (confirmado(f) ? "" : " indicio") },
-        h("button", { type: "button", "aria-expanded": aberto ? "true" : "false",
-          onclick: function () { e.aberto = aberto ? "" : f.id; preencherAchados(e); } },
-          h("span", { class: "vid" }, f.vid || ""),
-          h("span", { class: "sev " + f.severity }, SEV[f.severity],
-            confirmado(f) ? null : h("small", { class: "provavel" }, "provável")),
-          h("span", { class: "titulo" }, f.title,
-            novaDesdeAnterior(e, f) ? h("span", { class: "nova" }, "nova") : null,
-            h("span", { class: "onde" }, f.url || f.host)),
-          h("span", { class: "conf " + f.confidence }, confianca(f))));
-      if (aberto) item.appendChild(detalheAchado(e, f));
-      caixa.appendChild(item);
+    preencherLista(e);
+  }
+
+  function visiveis(e) {
+    // Confirmadas antes dos indícios da mesma gravidade.
+    return ordenar(e.findings.filter(function (f) { return passaFiltro(e, f); }))
+      .sort(function (a, b) { return (PESO[b.severity] - PESO[a.severity]) ||
+        ((confirmado(b) ? 1 : 0) - (confirmado(a) ? 1 : 0)); });
+  }
+
+  function preencherLista(e) {
+    var d = e.dom, lista = visiveis(e), rolagem = d.lista.scrollTop;
+    var base = e.findings.filter(function (f) { return passaFiltro(e, f, true); });
+    var nConf = base.filter(confirmado).length;
+    var modos = [["todos", "Todos", base.length], ["confirmados", "Confirmados", nConf],
+                 ["indicios", "Indícios", base.length - nConf]];
+    var nNovas = base.filter(function (f) { return novaDesdeAnterior(e, f); }).length;
+    if (nNovas) modos.push(["novas", "Novos", nNovas]);
+    limpar(d.filtros);
+    var g = h("div", { class: "modos", role: "group", "aria-label": "Filtrar" });
+    modos.forEach(function (m) {
+      g.appendChild(h("button", { type: "button", "aria-pressed": e.filtro.modo === m[0] ? "true"
+        : "false", onclick: function () { e.filtro.modo = m[0]; preencherLista(e); } },
+        m[1] + " " + num(m[2])));
     });
-    if (e.aberto) {
-      var alvo = caixa.querySelector(".achado.aberto");
-      if (alvo && e.rolarParaAberto !== e.aberto) {
-        e.rolarParaAberto = e.aberto;
-        if (alvo.getBoundingClientRect().top < 0 ||
-            alvo.getBoundingClientRect().top > window.innerHeight * 0.7) {
-          alvo.scrollIntoView({ block: "start" });
-        }
+    d.filtros.appendChild(g);
+    acrescentar(d.filtros, filtroAtivo(e, function () { preencherLista(e); }));
+
+    // Um prompt só para o que está filtrado, como na tarefa do plano.
+    var paraPrompt = lista.filter(emAberto).slice(0, 25);
+    if (e.terminou && paraPrompt.length > 1) {
+      var rot = "Copiar prompt destes " + num(paraPrompt.length);
+      var bp = h("button", { type: "button", class: "link prompt-lista" }, rot);
+      bp.addEventListener("click", function () { copiar(promptVarias(paraPrompt), bp, rot); });
+      d.filtros.appendChild(bp);
+    }
+
+    limpar(d.lista);
+    if (!lista.some(function (f) { return f.id === e.aberto; })) {
+      e.aberto = lista.length ? lista[0].id : "";
+    }
+    if (!lista.length) {
+      d.lista.appendChild(h("p", { class: "vazio" }, "Nenhum achado com este filtro."));
+    }
+    lista.forEach(function (f) {
+      var classe = "item" + (f.triage ? " resolvido" : "");
+      d.lista.appendChild(h("button", { type: "button", class: classe, "data-id": f.id,
+        "aria-current": f.id === e.aberto ? "true" : null,
+        onclick: function () { selecionarAchado(e, f.id); } },
+        h("b", null, f.title, novaDesdeAnterior(e, f) ? h("em", null, " novo") : null),
+        h("span", null, f.triage
+          ? h("span", { class: "fraco" }, f.triage === "falso" ? "Alarme falso" : "Corrigido")
+          : h("span", { class: "sev " + f.severity }, SEVF[f.severity]),
+          confirmado(f) || f.triage ? null : ", indício", " em " + nomeArquivo(f))));
+    });
+    d.lista.scrollTop = rolagem;
+    desenharDetalhe(e);
+  }
+
+  var SEVF = { critical: "Crítica", high: "Alta", medium: "Média", low: "Baixa",
+               info: "Informativa" };
+  function nomeArquivo(f) { return (f.url || f.host || "").split("/").pop(); }
+
+  function selecionarAchado(e, id) {
+    e.aberto = id;
+    e.detalheAberto = true;
+    var d = e.dom;
+    Array.prototype.forEach.call(d.lista.querySelectorAll(".item"), function (b) {
+      if (b.getAttribute("data-id") === id) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+    d.lado.classList.add("com-detalhe");
+    desenharDetalhe(e);
+    // No celular o detalhe toma o lugar da lista; no computador, só sobe se estiver fora.
+    if (d.detalhe.getBoundingClientRect().top < 0 || window.innerWidth < 900) window.scrollTo(0, 0);
+  }
+
+  function andarAchado(e, passo, focar) {
+    var lista = visiveis(e), i = 0;
+    lista.forEach(function (f, k) { if (f.id === e.aberto) i = k; });
+    var alvo = lista[i + passo];
+    if (!alvo) return;
+    selecionarAchado(e, alvo.id);
+    var b = e.dom.lista.querySelector('[data-id="' + alvo.id + '"]');
+    if (b) { b.scrollIntoView({ block: "nearest" }); if (focar) b.focus(); }
+  }
+
+  function desenharDetalhe(e) {
+    var d = e.dom, f = e.findings.filter(function (x) { return x.id === e.aberto; })[0];
+    // Durante a auditoria a lista cresce a todo momento: o detalhe só muda se o achado mudar.
+    var assinatura = f ? [f.id, f.triage, f.confidence, e.terminou, !!e.scan].join("|") : "";
+    if (assinatura && assinatura === d.detalheDe) return;
+    d.detalheDe = assinatura;
+    limpar(d.detalhe);
+    if (f) d.detalhe.appendChild(detalheAchado(e, f));
+  }
+
+  // Situação informada pela pessoa: corrigido, alarme falso ou de volta para em aberto.
+  function marcarSituacao(e, f, situacao, erro) {
+    api("/api/scan/" + e.id + "/triage", { method: "POST",
+      body: { finding_id: f.id, status: situacao } }).then(function (r) {
+      f.triage = r.status;
+      if (e.scan) e.scan.plan = r.plan;
+      marcar("achados", "abas");
+    }, function (er) { erro.textContent = er.message; });
+  }
+
+  function acoesSituacao(e, f, erro) {
+    if (!e.terminou || e.status !== "done" || ESTATICO) return [];
+    if (f.triage) {
+      return [h("button", { type: "button", class: "botao suave", onclick: function () {
+        marcarSituacao(e, f, "", erro); } }, f.triage === "falso" ? "Não é alarme falso"
+          : "Voltar para em aberto")];
+    }
+    return [h("button", { type: "button", class: "botao suave", onclick: function () {
+              marcarSituacao(e, f, "corrigido", erro); } }, "Já corrigi"),
+            h("button", { type: "button", class: "botao suave", title: "Sai do plano e do " +
+              "relatório, e não volta nas próximas auditorias deste projeto",
+              onclick: function () { marcarSituacao(e, f, "falso", erro); } }, "Alarme falso")];
+  }
+
+  function botaoPrompt(texto, classe) {
+    var rotulo = "Copiar prompt de correção";
+    var b = h("button", { type: "button", class: "botao" + (classe || "") }, rotulo);
+    b.addEventListener("click", function () { copiar(texto(), b, rotulo); });
+    return b;
+  }
+
+  function detalheAchado(e, f) {
+    var erro = h("p", { class: "erro", role: "alert" }), val = f.validation || {};
+    var lista = visiveis(e), i = lista.map(function (x) { return x.id; }).indexOf(f.id);
+    function seta(nome, ic, passo, tem) {
+      return h("button", { type: "button", class: "seta", "aria-label": nome, disabled: !tem,
+                           onclick: function () { andarAchado(e, passo); } }, icone(ic));
+    }
+    var situacao = f.triage === "corrigido" ? "marcado como corrigido"
+      : (f.triage === "falso" ? "marcado como alarme falso"
+        : (confirmado(f) ? "confirmado no código" : "indício a revisar"));
+    var recs = (f.recommendations && f.recommendations.length) ? f.recommendations
+      : (f.remediation ? [f.remediation] : []);
+    recs = recs.map(function (r) {
+      return r.replace(/^Recomenda-se (\w)/, function (_, c) { return c.toUpperCase(); }); });
+    var raiz = h("div", { class: "cartao" },
+      h("button", { type: "button", class: "link voltar-lista", onclick: function () {
+        e.detalheAberto = false;
+        e.dom.lado.classList.remove("com-detalhe");
+        window.scrollTo(0, 0);
+      } }, "Voltar para a lista"),
+      h("div", { class: "detalhe-topo" },
+        h("span", null, h("span", { class: "sev " + f.severity }, "Gravidade " +
+          FEM[f.severity][0]), ", " + situacao),
+        h("span", { class: "setas" }, seta("Achado anterior", "cima", -1, i > 0),
+          seta("Próximo achado", "baixo", 1, i >= 0 && i < lista.length - 1))),
+      h("h2", null, f.title),
+      h("div", { class: "acoes" }, botaoPrompt(function () { return promptCorrecao(f); }),
+        acoesSituacao(e, f, erro)), erro);
+    if (f.evidence) {
+      raiz.appendChild(blocoCodigo(f.evidence, f.evidence_line, f.line, f.line_end));
+      raiz.appendChild(h("p", { class: "caminho" }, f.url || f.host));
+    }
+    if (!confirmado(f) && !f.triage) {
+      raiz.appendChild(h("p", { class: "nota" }, val.verdict === "precisa_validar"
+        ? "A validação não conseguiu confirmar só com o código lido. " +
+          (val.pending ? "Falta conferir: " + val.pending : "")
+        : "O trecho corresponde a um padrão de falha, mas a leitura do código ainda não " +
+          "confirmou. A gravidade é a que a falha teria se for confirmada."));
+    }
+    raiz.appendChild(h("div", { class: "duas-col colunas" },
+      h("section", null, h("h3", null, "O que acontece"), h("p", null, f.description)),
+      h("section", null, h("h3", null, "Como corrigir"), recs.length > 1
+        ? h("ol", null, recs.map(function (r) { return h("li", null, r); }))
+        : h("p", null, recs[0] || ""), f.fix_effort && f.fix_effort !== "A estimar"
+        ? h("p", { class: "fraco" }, "Leva de " + f.fix_effort.replace(/^(\d+) horas?$/, "$1 h") +
+          ".") : null)));
+    if (f.impact) {
+      raiz.appendChild(h("section", null, h("h3", null, "O que um atacante consegue"),
+        h("p", null, f.impact)));
+    }
+    if (f.beginner_note) {
+      raiz.appendChild(h("section", null, h("h3", null, "Em palavras simples"),
+        h("p", null, f.beginner_note)));
+    }
+    if ((f.locations || []).length) {
+      var ul = h("ul", { class: "locais" });
+      f.locations.slice(0, 30).forEach(function (l) { ul.appendChild(h("li", null, l)); });
+      if (f.locations.length > 30) {
+        ul.appendChild(h("li", { class: "fraco" }, "e mais " + num(f.locations.length - 30) +
+          " (lista completa no findings.json)"));
       }
+      raiz.appendChild(h("section", null, h("h3", null, "Também aparece em"), ul));
+    }
+    raiz.appendChild(h("details", { class: "dobra-linha" },
+      h("summary", null, "Detalhes técnicos e validação"), fichaTecnica(f),
+      f.explanation ? h("p", null, f.explanation) : null, blocoValidacao(f)));
+    raiz.appendChild(h("details", { class: "dobra-linha" },
+      h("summary", null, "Ver o texto do prompt"),
+      h("pre", { class: "codigo solto" }, promptCorrecao(f))));
+    if (e.terminou && !ESTATICO) {
+      raiz.appendChild(h("p", { class: "perguntar" }, h("button", { type: "button", class: "link",
+        onclick: function () {
+          e.pergunta = "Como corrigir o achado " + (f.vid || "") + " (" + f.title + ")?";
+          abrirSecao(e, "assistente");
+        } }, "Perguntar ao assistente sobre este achado")));
+    }
+    return raiz;
+  }
+
+  function fichaTecnica(f) {
+    var ficha = h("dl", { class: "pares" });
+    function par(dt, dd) {
+      if (dd) ficha.appendChild(h("div", null, h("dt", null, dt), h("dd", null, dd)));
+    }
+    par("Identificador", f.vid);
+    par("CVSS 3.1", f.cvss !== null && f.cvss !== undefined
+      ? Number(f.cvss).toFixed(1).replace(".", ",") + (f.cvss_vector ? ", " +
+        f.cvss_vector.replace(/^CVSS:3\.1\//, "") : "") : "");
+    par("CWE", f.cwe);
+    par("OWASP", f.owasp);
+    par("Categoria", f.category_name);
+    par("CVE", f.cve ? f.cve + (f.kev ? ", com exploração ativa conhecida" : "") +
+      (f.epss !== null && f.epss !== undefined ? ", EPSS " +
+        (f.epss * 100).toFixed(1).replace(".", ",") + "%" : "") : "");
+    par("Risco", f.risk_score ? Math.round(f.risk_score) + " de 100" : "");
+    return ficha;
+  }
+
+  // ---- bibliotecas: uma tabela, porque a correção costuma ser uma só
+
+  function dadosBiblioteca(f) {
+    var m = /^Dependência (\S+) (\S+) com (?:(\d+) )?vulnerabilidade/.exec(f.title) || [];
+    var alvo = /para a versão (\S+) ou superior/.exec((f.recommendations || []).join(" "));
+    return { nome: m[1] || f.title, versao: m[2] || "", avisos: Number(m[3] || 1),
+             destino: alvo ? alvo[1] : "" };
+  }
+
+  function listaBibliotecas(e, caixa) {
+    var d = e.dom;
+    if (d.achadosDe !== "dependencias") {
+      d.achadosDe = "dependencias";
+      d.corpoLibs = h("tbody");
+      d.filtroLibs = h("div");
+      d.topoLibs = h("div", { class: "cartao-topo" });
+      limpar(caixa).appendChild(h("section", { class: "cartao" }, d.topoLibs,
+        campoBusca(e, "Buscar biblioteca", function () { preencherLibs(e); }), d.filtroLibs,
+        h("div", { class: "rolavel" }, h("table", { class: "lista libs" },
+          h("thead", null, h("tr", null, h("th", null, "Biblioteca"), h("th", null, "Versão atual"),
+            h("th", null, "Atualizar para"), h("th", null, "Gravidade"),
+            h("th", null, "Falhas publicadas"))), d.corpoLibs))));
+    }
+    var abertas = ordenar(e.findings.filter(function (f) { return ehDependencia(f) && emAberto(f); }));
+    limpar(d.topoLibs);
+    d.topoLibs.appendChild(h("div", null, h("h2", null, abertas.length
+      ? plural(abertas.length, "biblioteca para atualizar", "bibliotecas para atualizar")
+      : "Nenhuma biblioteca em aberto"),
+      h("p", { class: "cartao-sub" }, abertas.length > 1
+        ? "Um prompt só pede a correção de todas." : "")));
+    if (abertas.length) {
+      d.topoLibs.appendChild(botaoPrompt(function () { return promptBibliotecas(abertas); }));
+    }
+    preencherLibs(e);
+  }
+
+  function preencherLibs(e) {
+    var d = e.dom, corpo = limpar(d.corpoLibs);
+    var lista = ordenar(e.findings.filter(function (f) { return passaFiltro(e, f); }));
+    acrescentar(limpar(d.filtroLibs), filtroAtivo(e, function () { preencherLibs(e); }));
+    lista.forEach(function (f) {
+      var b = dadosBiblioteca(f), aberta = e.aberto === f.id, erro = h("p", { class: "erro" });
+      corpo.appendChild(h("tr", { class: f.triage ? "resolvido" : "" },
+        h("td", null, h("button", { type: "button", class: "link-seco", "aria-expanded":
+          aberta ? "true" : "false", onclick: function () {
+            e.aberto = aberta ? "" : f.id; preencherLibs(e); } }, b.nome)),
+        h("td", { class: "mono" }, b.versao),
+        h("td", null, b.destino ? [h("span", { class: "mono" }, b.destino), " ou superior"]
+          : "mais recente"),
+        h("td", null, f.triage ? (f.triage === "falso" ? "Alarme falso" : "Corrigida")
+          : h("span", { class: "sev " + f.severity }, SEVF[f.severity])),
+        h("td", null, num(b.avisos))));
+      if (!aberta) return;
+      corpo.appendChild(h("tr", { class: "linha-detalhe" }, h("td", { colspan: "5" },
+        h("p", null, f.description), h("p", { class: "caminho" }, f.url),
+        h("div", { class: "acoes" }, acoesSituacao(e, f, erro)), erro)));
+    });
+    if (!lista.length) {
+      corpo.appendChild(h("tr", null, h("td", { colspan: "5", class: "fraco" },
+        "Nenhuma biblioteca com este filtro.")));
     }
   }
 
@@ -2038,7 +2410,7 @@
       }
     }
     var verNovas = novas ? h("button", { class: "link", type: "button", onclick: function () {
-      abrirAchado(e, ""); e.filtro.soNovas = true; marcar("abas", "achados");
+      verAchados(e, { modo: "novas" });
     } }, "Ver as novas") : null;
     var ant = ESTATICO ? null : h("a", { class: "link", href: rota("execucao", c.previous_id) },
       "Abrir a auditoria anterior");
@@ -2116,13 +2488,67 @@
       "\n- Ao final, liste o que foi corrigido em cada item.\n";
   }
 
+  // Bibliotecas entram em uma lista curta: nome, versão atual e para onde ir.
+  function linhasBibliotecas(lista) {
+    return lista.map(function (f) {
+      var b = dadosBiblioteca(f);
+      return "- " + b.nome + ": de " + b.versao + " para " + (b.destino
+        ? b.destino + " ou superior" : "a versão mais recente sem falha conhecida") +
+        " (" + (f.file || "") + ", gravidade " + SEVF[f.severity].toLowerCase() + ")";
+    }).join("\n");
+  }
+
+  var REGRAS_BIBLIOTECAS = [
+    "Use o gerenciador de pacotes do projeto e atualize também o lockfile.",
+    "Se a biblioteca for indireta, atualize a dependência que a traz ou force a versão " +
+      "corrigida.",
+    "Se a atualização mudar a versão principal, ajuste o código que usa a biblioteca.",
+    "Se não houver versão corrigida, sugira uma alternativa mantida e explique a troca antes " +
+      "de fazer.",
+    "Rode os testes e o build depois de atualizar e diga o que mudou."];
+
+  function regras(lista) { return lista.map(function (r) { return "- " + r; }).join("\n"); }
+
+  function promptBibliotecas(lista) {
+    return "Atualize as bibliotecas abaixo no meu projeto. Elas têm vulnerabilidade " +
+      "publicada e foram encontradas por uma auditoria de código do OpenKlock.\n\n" +
+      linhasBibliotecas(lista) + "\n\nRegras:\n" + regras(REGRAS_BIBLIOTECAS) + "\n";
+  }
+
+  function promptTarefa(t, fs) {
+    if (t.kind === "bibliotecas") return promptBibliotecas(fs);
+    return fs.length === 1 ? promptCorrecao(fs[0]) : promptVarias(fs);
+  }
+
+  // O plano inteiro em um texto só, na ordem das tarefas. O limite de trechos evita um
+  // prompt grande demais para a ferramenta de IA.
+  function promptPlano(e, plano) {
+    var limite = 25, usados = 0, fora = 0, temLibs = false;
+    var partes = plano.tasks.map(function (t, i) {
+      var fs = achadosDaTarefa(e, t), cab = "# Tarefa " + (i + 1) + ": " + t.title;
+      if (t.kind === "bibliotecas") {
+        temLibs = true;
+        return cab + "\n\n" + linhasBibliotecas(fs);
+      }
+      var cabem = fs.slice(0, Math.max(0, limite - usados));
+      usados += cabem.length;
+      fora += fs.length - cabem.length;
+      return cab + "\n\n" + cabem.map(function (f, k) { return blocoFalha(f, k + 1); }).join("\n\n");
+    });
+    return "Execute o plano de correção de segurança abaixo no meu projeto. Ele foi montado " +
+      "por uma auditoria de código do OpenKlock. Faça uma tarefa de cada vez, na ordem.\n\n" +
+      partes.join("\n\n") + (fora ? "\n\nHá mais " + fora + " itens na auditoria, fora deste " +
+      "texto." : "") + "\n\nRegras:\n" + regras(REGRAS_PROMPT) +
+      (temLibs ? "\n\nPara as bibliotecas:\n" + regras(REGRAS_BIBLIOTECAS) : "") +
+      "\n\nAo final, liste o que foi corrigido em cada tarefa.\n";
+  }
+
   // Copia para a área de transferência. Em página local (localhost) o navegador libera a
   // API moderna; o caminho antigo fica de reserva.
   function copiar(texto, botao, rotulo) {
     function feito(ok) {
-      botao.textContent = ok ? "Copiado. Agora é só colar na sua ferramenta de IA"
-        : "Não foi possível copiar. Selecione o texto abaixo";
-      setTimeout(function () { botao.textContent = rotulo; }, 3500);
+      botao.textContent = ok ? "Copiado" : "Não foi possível copiar";
+      setTimeout(function () { botao.textContent = rotulo; }, 2200);
     }
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(texto).then(function () { feito(true); },
@@ -2137,18 +2563,6 @@
     try { ok = document.execCommand("copy"); } catch (x) { ok = false; }
     document.body.removeChild(area);
     feito(ok);
-  }
-
-  function blocoPrompt(texto, rotulo) {
-    var botao = h("button", { class: "botao menor", type: "button" }, rotulo);
-    botao.addEventListener("click", function () { copiar(texto, botao, rotulo); });
-    var ver = h("details", { class: "prompt" },
-      h("summary", null, "Ver o texto do prompt"),
-      h("pre", { class: "codigo solto" }, texto));
-    return h("div", { class: "prompt-correcao" },
-      h("div", { class: "prompt-topo" }, botao,
-        h("span", { class: "sub pequeno" }, "Cole no Lovable, Cursor, v0, Bolt, Claude ou " +
-          "ChatGPT para corrigir.")), ver);
   }
 
   function blocoCodigo(texto, primeira, alvoIni, alvoFim) {
@@ -2194,7 +2608,7 @@
         "falha por si só."];
     } else {
       texto = [h("b", null, "Segunda leitura: "), S.saude && S.saude.ai && S.saude.ai.configured
-        ? "não realizada nesta auditoria." : "disponível com IA conectada (aba Configurações)."];
+        ? "não realizada nesta auditoria." : "disponível com IA conectada, em Configurações."];
     }
     var li = h("li", { class: v.verdict === "precisa_validar" ? "atencao" : "" });
     acrescentar(li, texto);
@@ -2238,7 +2652,7 @@
         tf.appendChild(h("tr", null, h("td", null, fr.de), h("td", null, fr.para),
           h("td", { class: "pequeno sub" }, fr.por)));
       });
-      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Fronteiras de confiança"),
+      caixa.appendChild(h("section", { class: "cartao" }, h("h2", null, "Fronteiras de confiança"),
         h("p", { class: "sub pequeno" }, "Onde um lado precisa desconfiar do outro: é nessas " +
           "passagens que as falhas costumam aparecer."),
         h("div", { class: "rolavel" }, h("table", { class: "lista" },
@@ -2254,8 +2668,7 @@
           return u.tipo === "entrada" && u.arquivo === en.arquivo && u.leitura === "lido pela IA";
         });
         te.appendChild(h("tr", { class: "clicavel", tabindex: "0", onclick: function () {
-            e.filtro = { sev: {}, soConfirmados: false, busca: "", arquivo: en.arquivo };
-            e.aba = "achados"; marcar("abas", "achados"); } },
+            verAchados(e, { arquivo: en.arquivo }); } },
           h("td", { class: "mono" }, en.metodo + " " + en.caminho),
           h("td", { class: "mono pequeno sub" }, en.arquivo + ":" + en.linha),
           h("td", { class: "pequeno " + (en.protecao === "nenhum sinal de login" ? "alerta" : "sub") },
@@ -2263,7 +2676,7 @@
           h("td", { class: "pequeno " + (lido ? "sub" : "fraco") },
             lido ? "lido pela IA" : "regras e ferramentas")));
       });
-      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Pontos de entrada (" +
+      caixa.appendChild(h("section", { class: "cartao" }, h("h2", null, "Pontos de entrada (" +
           num(m.entradas.length) + ")"),
         h("p", { class: "sub pequeno" }, "A coluna de proteção é um indício de leitura: " +
           "um middleware de login citado na rota, por exemplo. Clique para ver os achados " +
@@ -2286,7 +2699,7 @@
           h("td", { class: "mono pequeno fraco" }, c.arquivos.slice(0, 3).join(", ") +
             (c.total > 3 ? " e outros" : ""))));
       });
-      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Componentes sensíveis"),
+      caixa.appendChild(h("section", { class: "cartao" }, h("h2", null, "Componentes sensíveis"),
         h("table", { class: "lista" }, tc)));
     }
 
@@ -2299,7 +2712,7 @@
           h("td", { class: "pequeno sub" }, c.arquivos === null || c.arquivos === undefined
             ? "" : plural(c.arquivos, "arquivo", "arquivos"))));
       });
-      var bloco = h("div", { class: "bloco" }, h("h3", null, "Cobertura da auditoria"),
+      var bloco = h("section", { class: "cartao" }, h("h2", null, "Cobertura da auditoria"),
         h("p", { class: "sub pequeno" }, num(cob.analisados) + " arquivos analisados, " +
           num(cob.arquivos_codigo) + " de código, " + num(cob.lidos_ia) +
           " lidos por inteiro pela IA" + (cob.fora ? "; " + num(cob.fora) +
@@ -2322,7 +2735,7 @@
         lg.appendChild(h("details", null, h("summary", null, g.titulo + " (" + g.itens +
           " pontos)"), ulg));
       });
-      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Guias aplicados à stack"),
+      caixa.appendChild(h("section", { class: "cartao" }, h("h2", null, "Guias aplicados à stack"),
         h("p", { class: "sub pequeno" }, "Com IA conectada, a leitura e a segunda leitura " +
           "consideram estes pontos, além do catálogo das 14 categorias."), lg));
     }
@@ -2379,110 +2792,13 @@
     return ul;
   }
 
-  function detalheAchado(e, f) {
-    var d = h("div", { class: "detalhe" });
-    var val = f.validation || {};
-    if (f.kind === "review" && !confirmado(f)) {
-      d.appendChild(h("p", { class: "aviso-indicio" },
-        h("b", null, "Indício a revisar. "),
-        val.verdict === "precisa_validar"
-          ? "A validação não conseguiu confirmar este achado só com o código lido. " +
-            (val.pending ? "Falta conferir: " + val.pending : "")
-          : "Este trecho corresponde a um padrão de falha, mas ainda não foi confirmado " +
-            "pela leitura do código. A gravidade indicada é a que a falha teria se for " +
-            "confirmada. " + (S.saude && S.saude.ai && S.saude.ai.configured ? ""
-              : "Com IA conectada, o OpenKlock lê o arquivo e confirma ou descarta o indício.")));
-    }
-    var ficha = h("dl", { class: "ficha" });
-    function par(dt, dd) {
-      if (dd) ficha.appendChild(h("div", null, h("dt", null, dt), h("dd", null, dd)));
-    }
-    par("CVSS v3.1", f.cvss !== null && f.cvss !== undefined
-      ? Number(f.cvss).toFixed(1) + (f.cvss_vector ? "  " + f.cvss_vector : "") : "");
-    par("CWE", f.cwe);
-    par("OWASP", f.owasp);
-    par("Categoria", f.category ? f.category + ". " + f.category_name : "");
-    par(f.kind === "review" ? "Arquivo" : "Local", f.url || f.host);
-    par("CVE", f.cve ? f.cve + (f.kev ? ", com exploração ativa conhecida" : "") +
-      (f.epss !== null && f.epss !== undefined ? ", EPSS " +
-        (f.epss * 100).toFixed(1) + "%" : "") : "");
-    par("Confiança", confianca(f) + ((f.sources || []).length
-      ? " (" + f.sources.join(", ") + ")" : ""));
-    par("Correção", (f.fix_priority ? "prioridade " + f.fix_priority.toLowerCase() : "") +
-      (f.fix_effort && f.fix_effort !== "A estimar" ? ", " + f.fix_effort : ""));
-    d.appendChild(ficha);
-
-    if (f.description) acrescentar(d, [h("h4", null, "Descrição"), h("p", null, f.description)]);
-    if (f.kind === "review") acrescentar(d, [h("h4", null, "Como este achado foi validado"),
-                                             blocoValidacao(f)]);
-    if (f.evidence) {
-      d.appendChild(h("h4", null, f.kind === "review"
-        ? (f.evidence_label || "Trecho de código") : "Evidência"));
-      d.appendChild(f.kind === "review"
-        ? blocoCodigo(f.evidence, f.evidence_line, f.line, f.line_end)
-        : h("div", { class: "codigo solto" }, f.evidence));
-    }
-    if ((f.locations || []).length) {
-      var ul = h("ul");
-      f.locations.slice(0, 30).forEach(function (l) {
-        ul.appendChild(h("li", { class: "mono" }, l)); });
-      if (f.locations.length > 30) {
-        ul.appendChild(h("li", { class: "fraco" }, "e mais " + (f.locations.length - 30) +
-          " ocorrências (lista completa no findings.json)"));
-      }
-      acrescentar(d, [h("h4", null, "Demais ocorrências"), ul]);
-    }
-    if (f.explanation) {
-      acrescentar(d, [h("h4", null, "O que isso significa"), h("p", null, f.explanation)]);
-    }
-    if (f.impact) acrescentar(d, [h("h4", null, "Impacto"), h("p", null, f.impact)]);
-    var recs = (f.recommendations && f.recommendations.length) ? f.recommendations
-      : (f.remediation ? [f.remediation] : []);
-    if (recs.length) {
-      var ol = h("ol");
-      recs.forEach(function (r) { ol.appendChild(h("li", null, r)); });
-      acrescentar(d, [h("h4", null, "Recomendação"), ol]);
-    }
-    if (f.beginner_note) {
-      acrescentar(d, [h("h4", null, "Para quem está começando"),
-                      h("p", { class: "iniciante" }, f.beginner_note)]);
-    }
-    if (f.kind === "review") {
-      acrescentar(d, [h("h4", null, "Corrigir com IA"),
-                      blocoPrompt(promptCorrecao(f), "Copiar prompt de correção")]);
-    }
-    var saida = h("div");
-    var acoes = h("div", { class: "acoes folga" });
-    if (e.terminou && !ESTATICO) {
-      acoes.appendChild(h("button", { class: "botao sec menor", type: "button",
-        onclick: function (ev) {
-        ev.target.disabled = true;
-        api("/api/scan/" + e.id + "/baseline", { method: "POST",
-          body: { finding_id: f.id } }).then(function () {
-          limpar(saida).appendChild(h("p", { class: "sub pequeno" },
-            "Marcado. Este achado não aparece nas próximas auditorias deste projeto."));
-        }, function (er) { limpar(saida).appendChild(h("p", { class: "erro" }, er.message)); });
-      } }, "Marcar como falso positivo"));
-      acoes.appendChild(h("button", { class: "botao menor", type: "button",
-        onclick: function () {
-        e.aba = "assistente";
-        e.pergunta = "Como corrigir o achado " + (f.vid || "") + " (" + f.title + ")?";
-        marcar("abas", "assistente");
-      } }, "Perguntar ao assistente"));
-    }
-    acrescentar(d, [acoes, saida]);
-    return d;
-  }
-
   // ---- aba: arquivos ou hosts
 
   function abaArquivos(e, caixa) {
     limpar(caixa);
     var corpo = h("tbody");
     function filtrar(chave) {
-      e.filtro = { sev: {}, soConfirmados: false, busca: "", arquivo: chave };
-      e.aba = "achados";
-      marcar("abas", "achados");
+      verAchados(e, { arquivo: chave });
     }
     if (e.mode === "review") {
       var mapa = {};
@@ -2512,7 +2828,7 @@
           h("td", { class: "pequeno " + (l.a.reviewed ? "sub" : "fraco") },
             l.a.reviewed ? "lido pela IA" : "busca por padrões")));
       });
-      caixa.appendChild(h("div", { class: "rolavel" }, h("table", { class: "lista" },
+      caixa.appendChild(h("div", { class: "cartao rolavel" }, h("table", { class: "lista" },
         h("thead", null, h("tr", null, h("th", null, "Arquivo"), h("th", null, "Lado"),
           h("th", null, "Achados"), h("th", null, "Análise"))), corpo)));
       return;
@@ -2549,12 +2865,12 @@
     if (primeira || !e.dom.tempo || !caixa.contains(e.dom.tempo)) {
       limpar(caixa);
       e.filtroTempo = e.filtroTempo || "tudo";
-      var filtros = h("div", { class: "filtros" });
+      var filtros = h("div", { class: "modos" });
       [["tudo", "Tudo"], ["etapa", "Etapas"], ["achado", "Achados"], ["msg", "Mensagens"]]
         .forEach(function (o) {
-          filtros.appendChild(h("button", { type: "button", class: "tog neutro",
+          filtros.appendChild(h("button", { type: "button", 
             "aria-pressed": e.filtroTempo === o[0] ? "true" : "false", onclick: function () {
-              e.filtroTempo = o[0]; e.dom.tempo = null; marcar("tempo");
+              e.filtroTempo = o[0]; e.dom.tempo = null; marcar("registro");
             } }, o[1]));
         });
       e.dom.tempo = h("ol", { class: "tempo" });
@@ -2648,78 +2964,91 @@
       ev.preventDefault(); perguntar(campo.value); } }, campo, botao));
   }
 
-  // ---- aba: relatório
+  // ---- relatório
 
   var FORMATOS = [
-    ["html", "HTML", "Documento completo, abre no navegador e funciona no celular.", "HTML"],
-    ["pdf", "PDF", "Pronto para enviar: capa, cabeçalho e páginas numeradas.", "PDF"],
-    ["docx", "DOCX", "Editável no Word e no Google Docs.", "DOCX"],
-    ["md", "Markdown", "Para colar em issue, wiki ou pull request.", "Markdown"],
-    ["json", "findings.json", "Dados estruturados, na estrutura de um relatório de teste " +
-      "de intrusão.", "findings.json"],
-    ["sarif", "SARIF", "Para o GitHub code scanning e pipelines de CI.", "SARIF"],
-    ["csv", "CSV", "Para abrir em planilha.", "CSV"]];
+    ["html", "Página HTML", "Abre no navegador e funciona no celular.", "HTML", "Abrir"],
+    ["docx", "Word", "Editável no Word e no Google Docs.", "DOCX", "Baixar"],
+    ["md", "Markdown", "Para issue, wiki ou pull request.", "Markdown", "Baixar"],
+    ["csv", "Planilha CSV", "Um achado por linha.", "CSV", "Baixar"],
+    ["sarif", "SARIF", "Para o GitHub code scanning e pipelines de CI.", "SARIF", "Baixar"],
+    ["json", "findings.json", "Todos os dados, para alimentar outras ferramentas.",
+     "findings.json", "Abrir"]];
 
   function abaRelatorio(e, caixa) {
     limpar(caixa);
     if (!e.terminou || e.status !== "done") {
       caixa.appendChild(h("p", { class: "vazio" }, e.terminou
-        ? "A execução não foi concluída, então não há relatório."
-        : "O relatório fica disponível quando a execução terminar."));
+        ? "A auditoria não foi concluída, então não há relatório."
+        : "O relatório fica disponível quando a auditoria terminar."));
       return;
     }
-    var disponiveis = (S.saude.review && S.saude.review.formats) || [];
+    var formatos = (S.saude.review && S.saude.review.formats) || [], scan = e.scan || {};
+    var pdf = formatos.indexOf("PDF") >= 0;
+    function endereco(f) { return "/api/scan/" + e.id + "/report?format=" + f; }
+    function grande(titulo, texto, itens, formato) {
+      var acao;
+      if (ESTATICO) acao = h("p", { class: "fraco" }, "Disponível ao rodar no seu computador.");
+      else if (pdf) {
+        acao = h("div", { class: "acoes" },
+          h("a", { class: "botao", target: "_blank", rel: "noopener", href: endereco(formato) },
+            "Abrir PDF"),
+          h("a", { class: "botao suave", href: endereco(formato) + "&download=1" }, "Baixar"));
+      } else {
+        acao = h("p", { class: "fraco" }, "O PDF exige um Chromium instalado (a versão em " +
+          "Docker já traz). Abra a página HTML e use Imprimir, Salvar como PDF.");
+      }
+      return h("section", { class: "cartao entrega" }, h("h2", null, titulo),
+        h("p", null, texto), listaSimples(itens), acao);
+    }
+    caixa.appendChild(h("div", { class: "cartoes duas-col" },
+      grande("Relatório completo", "Para quem corrige e para guardar como evidência.",
+        ["Capa, sumário e plano de correção", "Cada falha com trecho, impacto e correção",
+         "Escopo, metodologia, cobertura e modelo de ameaças"], "pdf"),
+      grande("Resumo executivo", "Para enviar a quem decide. Uma ou duas páginas.",
+        ["Nível de risco em uma nota", "Plano em ordem, com horas de trabalho",
+         "O que a auditoria não cobre"], "executivo")));
+
     var ul = h("ul", { class: "formatos" });
     FORMATOS.forEach(function (f) {
-      var tem = disponiveis.indexOf(f[3]) >= 0 && !ESTATICO;
-      var acao = tem
-        ? h("a", { class: "link", target: "_blank", rel: "noopener",
-            href: "/api/scan/" + e.id + "/report?format=" + f[0] },
-            f[0] === "html" || f[0] === "pdf" || f[0] === "json" ? "Abrir" : "Baixar")
-        : h("span", { class: "fraco pequeno" }, ESTATICO ? "ao rodar localmente"
-            : (f[0] === "pdf" ? "exige Chromium" : "indisponível"));
-      ul.appendChild(h("li", null, h("b", null, f[1]), h("span", null, f[2]), acao));
+      var tem = formatos.indexOf(f[3]) >= 0 && !ESTATICO;
+      ul.appendChild(h("li", null, h("b", null, f[1]), h("span", null, f[2]), tem
+        ? h("a", { class: "link", target: f[4] === "Abrir" ? "_blank" : null, rel: "noopener",
+                   href: endereco(f[0]) }, f[4])
+        : h("span", { class: "fraco" }, ESTATICO ? "ao rodar localmente" : "indisponível")));
     });
-    caixa.appendChild(h("p", { class: "sub" }, "Todos os formatos saem do mesmo conteúdo, " +
-      "na ordem de seções de um relatório profissional de teste de intrusão."));
-    var scan = e.scan || {};
     if (scan.threat_model && (scan.threat_model.ameacas || []).length && !ESTATICO) {
       ul.appendChild(h("li", null, h("b", null, "Modelo de ameaças"),
         h("span", null, "Rascunho STRIDE em Markdown, para revisar com a equipe."),
-        h("a", { class: "link", href: "/api/scan/" + e.id + "/report?format=ameacas" },
-          "Baixar")));
+        h("a", { class: "link", href: endereco("ameacas") }, "Baixar")));
     }
-    caixa.appendChild(ul);
+    caixa.appendChild(cartao("Outros formatos", null, ul));
 
     if ((scan.attack_chain || []).length) {
-      var cadeia = h("ol", { class: "linhas" });
+      var cadeia = h("ol", { class: "cadeia" });
       scan.attack_chain.forEach(function (c) {
-        cadeia.appendChild(h("li", null, h("b", null, c.passo), h("br"), c.descricao));
+        cadeia.appendChild(h("li", null, h("b", null, c.passo), h("p", null, c.descricao)));
       });
-      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Cadeia de ataque"), cadeia));
+      caixa.appendChild(cartao("Cadeia de ataque", null, cadeia));
     }
     if ((scan.not_found || []).length) {
       var tb = h("tbody");
       scan.not_found.forEach(function (n) {
-        tb.appendChild(h("tr", null, h("td", null, n.vetor),
-          h("td", { class: "pequeno sub" }, n.motivo)));
+        tb.appendChild(h("tr", null, h("td", null, n.vetor), h("td", null, n.motivo)));
       });
-      caixa.appendChild(h("div", { class: "bloco" },
-        h("h3", null, "Verificações sem achado"), h("table", { class: "lista" }, tb)));
+      caixa.appendChild(h("details", { class: "cartao dobra" }, h("summary", null,
+        "Verificações sem achado (" + num(scan.not_found.length) + ")"),
+        h("div", { class: "rolavel" }, h("table", { class: "lista" }, tb))));
     }
     if ((scan.discarded || []).length) {
       var td = h("tbody");
       scan.discarded.slice(0, 60).forEach(function (x) {
-        td.appendChild(h("tr", null,
-          h("td", null, x.titulo, h("br"),
-            h("span", { class: "mono fraco" }, x.arquivo + ":" + x.linha)),
-          h("td", { class: "pequeno sub" }, x.motivo)));
+        td.appendChild(h("tr", null, h("td", null, x.titulo, h("br"),
+          h("span", { class: "mono fraco" }, x.arquivo + ":" + x.linha)), h("td", null, x.motivo)));
       });
-      caixa.appendChild(h("div", { class: "bloco" },
-        h("h3", null, "Descartados na validação (" + scan.discarded.length + ")"),
-        h("p", { class: "sub pequeno" }, "O que foi apontado e não resistiu à leitura do " +
-          "código, à conferência automática ou à segunda leitura."),
-        h("table", { class: "lista" }, td)));
+      caixa.appendChild(h("details", { class: "cartao dobra" }, h("summary", null,
+        "Descartados na validação (" + num(scan.discarded.length) + ")"),
+        h("div", { class: "rolavel" }, h("table", { class: "lista" }, td))));
     }
   }
 

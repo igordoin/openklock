@@ -1,6 +1,6 @@
 # Desempenho do OpenKlock
 
-Medição da versão 1.2.0, sem IA. Para reproduzir: `python scripts/benchmark.py --apps <pasta com as aplicações clonadas>`.
+Medição da versão 1.3.0, sem IA. Para reproduzir: `python scripts/benchmark.py --apps <pasta com as aplicações clonadas>`.
 
 Os números abaixo são do modo sem IA, que qualquer pessoa reproduz sem custo. Com IA conectada, a leitura do código e a segunda leitura tendem a confirmar mais falhas e a derrubar alarmes; essa medição depende do modelo usado e fica a cargo de quem roda.
 

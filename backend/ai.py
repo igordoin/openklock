@@ -225,9 +225,12 @@ class AI:
                  f"{'achado' if len(findings) == 1 else 'achados'}, {_contagem(findings)}.")
         if extra:
             texto = f"{texto} {extra}"
-        nomes = "; ".join(f.title for f in top[:3])
-        texto += (f"\n\nOs pontos de maior risco são: {nomes}. Recomenda-se iniciar a "
-                  "correção por esses itens e repetir a análise após os ajustes.")
+        from . import plano
+        passos = [t["title"][:1].lower() + t["title"][1:]
+                  for t in plano.montar(findings)["tasks"][:3]]
+        texto += ("\n\nRecomenda-se começar a correção nesta ordem: " + "; ".join(passos)
+                  + ". Depois dos ajustes, a auditoria deve ser repetida para confirmar o "
+                  "resultado.")
         return texto
 
     async def conclusion(self, findings: list[Finding], target: str, mode: str) -> str:

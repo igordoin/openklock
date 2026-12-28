@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/demo.gif" alt="Auditoria real do OWASP Juice Shop: envio do código, etapas ao vivo, painel, achado e relatório" width="100%">
+  <img src="docs/img/demo.gif" alt="Auditoria real do OWASP Juice Shop: escolha da pasta, andamento, plano de correção, achados e relatório" width="100%">
 </p>
 
 Você envia o código, o OpenKlock aponta as falhas de segurança com arquivo e linha, explica
@@ -41,11 +41,12 @@ assistentes de IA, como Lovable, Cursor, v0, Bolt e Replit.
 | --- | --- |
 | **14 categorias de falha** | 75 verificações calibradas para aplicações web, 44 regras de análise semântica para oito linguagens, configuração de Docker, Terraform e Kubernetes, senhas e chaves esquecidas e bibliotecas com vulnerabilidade conhecida |
 | **Validação em camadas** | Cada achado é conferido contra o código (arquivo, linha e trecho) e, com IA, contestado por uma segunda leitura independente que tenta derrubá-lo antes de chegar até você |
+| **Plano de correção** | Dezenas de achados viram poucas tarefas, na ordem de fazer, com horas estimadas e um prompt pronto para cada uma |
 | **Cada falha explicada** | Trecho do código, impacto, o que fazer e uma explicação para quem está começando |
 | **Mapa e modelo de ameaças** | Pontos de entrada, fronteiras de confiança, o que foi revisado por qual camada e um rascunho STRIDE ligado aos achados |
 | **Prompt de correção** | Um clique copia o pedido pronto para o Lovable, Cursor, v0, Bolt, Claude ou ChatGPT corrigir a falha |
 | **Comparação entre auditorias** | Mostra o que foi corrigido, o que é novo e o que continua desde a última vez |
-| **Relatório profissional** | PDF, Word, HTML, Markdown, SARIF, CSV e findings.json |
+| **Relatório profissional** | Relatório completo e resumo executivo em PDF, além de Word, HTML, Markdown, SARIF, CSV e findings.json |
 | **IA opcional** | Funciona sem IA e sem custo. Com a sua chave, cada indício é confirmado pela leitura do código |
 | **Seu código fica com você** | Roda na sua máquina, com a porta aberta só para ela, e o código é apagado ao fim da auditoria |
 | **Também como skill** | A mesma metodologia para usar dentro do Claude Code, Cursor, Codex e outros assistentes de código |
@@ -86,8 +87,8 @@ docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data gh
 <details>
 <summary><b>Auditar uma pasta do seu computador</b></summary>
 
-Pela tela, o jeito mais simples é enviar o projeto em .zip. Para que o OpenKlock enxergue
-uma pasta diretamente, monte a pasta onde ficam os seus projetos ao criar o contêiner. Ela é
+Pela tela, o jeito mais simples é arrastar a pasta do projeto. Para que o OpenKlock leia as
+pastas do computador diretamente, sem envio, monte a pasta onde ficam os seus projetos ao criar o contêiner. Ela é
 montada somente para leitura: o OpenKlock não altera o seu código.
 
 ```bash
@@ -100,7 +101,8 @@ docker run -d --name openklock -p 127.0.0.1:8000:8000 -v openklock-data:/data `
   -v "${PWD}:/workspace:ro" ghcr.io/igordoin/openklock
 ```
 
-Depois, na tela de nova auditoria, escolha **Pasta deste computador**.
+Depois, na tela de nova auditoria, abra **Mais opções** e marque **Usar um projeto da pasta de
+trabalho deste computador**.
 
 </details>
 
@@ -120,7 +122,7 @@ no arquivo `iniciar.command` pelo Finder (se o macOS bloquear a abertura, clique
 botão direito no arquivo e escolha **Abrir**). O Docker Desktop precisa estar aberto.
 
 O script baixa a imagem pronta, sobe o OpenKlock e abre o navegador. A pasta `workspace/`
-do repositório fica disponível como **Pasta deste computador**. Para atualizar, rode
+do repositório fica disponível em **Mais opções**, na tela inicial. Para atualizar, rode
 `git pull` e o script de novo. Para construir a imagem a partir do código, use
 `OPENKLOCK_BUILD=1 ./iniciar.sh`.
 
@@ -143,15 +145,16 @@ geração de PDF (pelo Chrome ou Chromium) entram quando estão instalados na m�
 
 ## Como usar
 
-<img src="docs/img/inicio.png" alt="Tela de nova auditoria: enviar o arquivo .zip, link do GitHub ou pasta, e iniciar" width="100%">
+<img src="docs/img/inicio.png" alt="Tela inicial: arrastar a pasta ou o .zip do projeto, ou colar o link do repositório" width="100%">
 
-1. **Envie o código.** Arraste o arquivo .zip do projeto para a tela (até 100 MB), cole o
-   link do repositório (GitHub, GitLab ou Bitbucket) ou escolha uma pasta do computador.
-   No GitHub, o .zip sai pelo botão **Code**, opção **Download ZIP**.
+1. **Envie o código.** Arraste a pasta do projeto ou o arquivo .zip para a tela (até 100 MB)
+   ou cole o link do repositório (GitHub, GitLab ou Bitbucket). Ao usar a pasta, o navegador
+   deixa de fora bibliotecas, imagens e saída de build antes de enviar ao OpenKlock, que roda
+   no seu computador.
 2. **Confirme e inicie.** Marque que o código é seu ou que você tem autorização e clique em
-   **Iniciar auditoria**. As etapas aparecem ao vivo.
-3. **Veja o resultado.** O painel mostra o nível de risco, o que corrigir primeiro e cada
-   falha explicada. O relatório sai com um clique em **Baixar o relatório**.
+   **Iniciar auditoria**. A tela mostra as etapas e o tempo restante.
+3. **Corrija na ordem.** A visão geral traz o nível de risco e o plano de correção. O
+   relatório sai em **Baixar relatório**.
 
 Sem IA, a auditoria do OWASP Juice Shop, com cerca de 1.200 arquivos, termina em cerca de
 20 segundos. As imagens desta página são dessa auditoria, feita sem IA sobre o código
@@ -178,26 +181,41 @@ O relatório informa, nas limitações, quantos itens ficaram de fora e quais s�
 
 </details>
 
-### Painel de resultados
+### Visão geral e plano de correção
 
-Cada auditoria abre um painel com duas leituras do mesmo resultado.
+<img src="docs/img/painel.png" alt="Visão geral: nota de risco, falhas por gravidade e plano de correção em quatro tarefas" width="100%">
 
-**Visão executiva**, para gestão e para quem não é da área: nível de risco em linguagem
-simples, falhas por gravidade, esforço estimado de correção, quanto já está confirmado e o
-que corrigir primeiro. O nível de risco considera só o que foi confirmado.
+A nota de risco, de 0 a 100, considera só o que foi confirmado. Logo abaixo vem o **plano de
+correção**: bibliotecas são atualizadas de uma vez, credenciais expostas são trocadas juntas e
+os indícios viram uma tarefa de revisão. Cada tarefa tem horas estimadas e o botão de copiar o
+prompt. No Juice Shop, 42 achados viram quatro tarefas.
 
-<img src="docs/img/painel-executivo.png" alt="Visão executiva: nível de risco, falhas por gravidade, esforço de correção e o que corrigir primeiro" width="100%">
+Mais abaixo ficam as categorias, o que foi revisado e, para quem trabalha com segurança, os
+números técnicos: CVSS, OWASP Top 10, CWE e arquivos com mais achados. Clicar em uma barra
+abre os achados filtrados.
 
-**Visão técnica**, para quem corrige: achados por categoria, distribuição do CVSS, OWASP
-Top 10, CWE mais frequentes e arquivos com mais achados. Clicar em qualquer barra abre os
-achados filtrados.
+### Achados
 
-<img src="docs/img/painel-tecnico.png" alt="Visão técnica: categorias, CVSS, OWASP Top 10, CWE e arquivos" width="100%">
+<img src="docs/img/achado.png" alt="Achados: lista à esquerda e, à direita, trecho do código, o que acontece e como corrigir" width="100%">
 
-Cada achado traz arquivo e linha, o trecho do código, severidade, CVSS 3.1, CWE, OWASP,
-impacto, recomendação, uma explicação para quem está começando e o registro de como foi
-validado. O que ainda é indício aparece marcado como provável, separado do que foi
-confirmado.
+A lista fica à esquerda e o detalhe à direita, com o trecho do código, o que acontece, como
+corrigir, o que um atacante consegue e uma explicação para quem está começando. Os dados
+técnicos (CVSS 3.1, CWE, OWASP) e o registro de como o achado foi validado ficam no mesmo
+lugar. O que ainda é indício aparece separado do que foi confirmado.
+
+- **Já corrigi** tira o achado do plano e registra a informação no relatório. A confirmação vem
+  na próxima auditoria.
+- **Alarme falso** tira o achado do plano e do relatório, e ele não volta nas próximas
+  auditorias do projeto. As duas marcações podem ser desfeitas.
+
+Bibliotecas com vulnerabilidade publicada ficam em uma tabela própria, com a versão para onde
+ir e um prompt único para atualizar todas.
+
+<img src="docs/img/bibliotecas.png" alt="Tabela de bibliotecas com versão atual, versão corrigida, gravidade e quantidade de falhas" width="100%">
+
+A interface também funciona no celular:
+
+<img src="docs/img/celular.png" alt="Visão geral, lista de achados e detalhe no celular" width="100%">
 
 ## Como cada achado é validado
 
@@ -216,16 +234,14 @@ entrar no relatório, cada achado passa por camadas que tentam provar que ele es
    precisa de validação (com o fato que falta conferir) ou descartado (com o motivo).
 
 Tudo fica registrado: a ficha do achado mostra por onde ele passou, e os descartados
-aparecem na aba Relatório, com o motivo.
-
-<img src="docs/img/achado.png" alt="Achado aberto: aviso de indício, classificação, como foi validado e trecho vulnerável" width="100%">
+aparecem na seção Relatório, com o motivo.
 
 ### Mapa do projeto e cobertura
 
 Antes de procurar falhas, o OpenKlock monta o mapa do projeto: pontos de entrada (rotas,
 ações de servidor, funções de borda, webhooks), com sinal de login quando há; componentes
 sensíveis (banco, login, arquivos, pagamentos, IA); e as fronteiras de confiança entre eles.
-A aba **Mapa e cobertura** mostra também o que foi revisado por qual camada e o que ficou de
+A seção **Mapa e cobertura** mostra também o que foi revisado por qual camada e o que ficou de
 fora. O relatório deixa de mostrar só o que foi encontrado e passa a dizer o que foi coberto.
 
 <img src="docs/img/mapa.png" alt="Mapa e cobertura: pontos de entrada, fronteiras de confiança e camadas executadas" width="100%">
@@ -247,23 +263,21 @@ linha, o trecho do código, o problema e o que mudar, e acrescenta as regras par
 ferramenta de IA não estragar o resto da aplicação. É só colar no Lovable, Cursor, v0,
 Bolt, Claude ou ChatGPT. Senhas e chaves encontradas nunca entram no texto.
 
-<img src="docs/img/prompt.png" alt="Botão Copiar prompt de correção e o texto do prompt montado para a falha" width="100%">
-
-Na lista de achados, um prompt único leva todas as falhas filtradas, em ordem de
-prioridade. Um jeito prático de usar: filtrar **No código** e **Só confirmados**, copiar e
-colar na ferramenta que criou o projeto.
+No plano de correção, cada tarefa tem o seu prompt, e **Copiar tudo em um prompt** leva o plano
+inteiro, na ordem. Na lista de achados, um prompt leva o que estiver filtrado, por exemplo só
+os confirmados.
 
 ### Auditar de novo depois de corrigir
 
-Quando o mesmo projeto é auditado outra vez, o painel compara com a auditoria anterior:
-quantas falhas foram corrigidas, quantas são novas e quantas continuam. O filtro **Novas**
+Quando o mesmo projeto é auditado outra vez, a visão geral compara com a auditoria anterior:
+quantas falhas foram corrigidas, quantas são novas e quantas continuam. O filtro **Novos**
 mostra só o que apareceu desde a última vez, e o sumário do relatório registra a evolução.
 
 <img src="docs/img/comparacao.png" alt="Comparação com a auditoria anterior: corrigidas, novas e que continuam" width="100%">
 
 ## Conectar a IA
 
-A IA é opcional, e a chave é sempre a sua. Na aba **Configurações**, escolha o provedor,
+A IA é opcional, e a chave é sempre a sua. Em **Configurações**, escolha o provedor,
 cole a chave e clique em **Testar e conectar**. A chave fica só na memória do processo: não
 é gravada em disco, não aparece em log e some ao reiniciar.
 
@@ -339,13 +353,14 @@ A metodologia completa, com as fases e onde cada parte está no código, está e
 
 ## Relatório
 
-<img src="docs/img/relatorio.png" alt="Relatório em PDF: capa, sumário executivo e uma vulnerabilidade" width="100%">
+<img src="docs/img/relatorio.png" alt="Relatório em PDF: capa, sumário executivo com o plano de correção e uma falha" width="100%">
 
 | Formato | Para quê |
 | --- | --- |
-| PDF | Pronto para enviar, com capa, cabeçalho e páginas numeradas |
+| PDF completo | Capa, sumário com o plano, cada falha com o trecho destacado e uma tabela única de bibliotecas |
+| PDF, resumo executivo | Uma ou duas páginas para quem decide: risco, plano com horas e o que a auditoria não cobre |
 | DOCX | Editável no Word e no Google Docs |
-| HTML | Documento completo com gráficos, abre no navegador e funciona no celular |
+| HTML | O mesmo relatório completo, abre no navegador e funciona no celular |
 | Markdown | Para colar em issue, wiki ou pull request |
 | SARIF | Para o GitHub code scanning e pipelines de CI |
 | CSV | Para abrir em planilha |
@@ -359,7 +374,7 @@ apareça na capa como responsável pela avaliação, defina `OPENKLOCK_REPORT_CO
 ## Desempenho
 
 Os números ficam em [docs/desempenho.md](docs/desempenho.md), com o detalhe de cada caso, e
-qualquer pessoa reproduz com `python scripts/benchmark.py`. Medição da versão 1.2.0, sem IA:
+qualquer pessoa reproduz com `python scripts/benchmark.py`. Medição da versão 1.3.0, sem IA:
 
 | Medição | Resultado |
 | --- | --- |

@@ -236,9 +236,46 @@ def dotenv_secrets(text: str) -> list[tuple[int, str, str]]:
     return achados
 
 
+_PEM_INICIO = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
+_PEM_FIM = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
+_PEM_CORPO = re.compile(r"""[\s"'`+]*[A-Za-z0-9+/=]{8,}[\\nr"'`,+;\s]*""")
+
+
+def _censurar_chave_privada(text: str) -> str:
+    """Apaga o corpo de blocos de chave privada, linha a linha.
+
+    A regra encontra a chave pelo cabeçalho, então o valor conhecido é só o cabeçalho: sem
+    isto, o conteúdo da chave apareceria no trecho exibido. O número de linhas não muda,
+    para a numeração do trecho continuar valendo.
+    """
+    if "PRIVATE KEY" not in text:
+        return text
+    saida, dentro = [], False
+    for linha in text.split("\n"):
+        ini = _PEM_INICIO.search(linha)
+        if ini:
+            fim = _PEM_FIM.search(linha, ini.end())
+            resto = linha[ini.end():fim.start()] if fim else linha[ini.end():]
+            linha = (linha[:ini.end()] + ("****" if resto.strip() else "")
+                     + (linha[fim.start():] if fim else ""))
+            dentro = not fim
+        elif dentro:
+            fim = _PEM_FIM.search(linha)
+            if fim:
+                linha, dentro = "****" + linha[fim.start():], False
+            elif _PEM_CORPO.fullmatch(linha):
+                linha = "****"
+            elif linha.strip():
+                dentro = False
+        saida.append(linha)
+    return "\n".join(saida)
+
+
 def redact(text: str, segredos: list[str]) -> str:
     """Troca cada segredo conhecido por sua forma mascarada (para exibir e para a IA)."""
-    for s in sorted({x for x in segredos if x and len(x) >= 6}, key=len, reverse=True):
+    text = _censurar_chave_privada(text)
+    for s in sorted({x for x in segredos if x and len(x) >= 6
+                     and not x.startswith("-----BEGIN")}, key=len, reverse=True):
         text = text.replace(s, mascarar(s))
     return text
 

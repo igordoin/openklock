@@ -80,8 +80,11 @@ def test_html_tem_as_secoes_na_ordem_e_politica_de_conteudo(auditoria):
              "5. Cadeia de Ataque", "6. Evidências e Recomendações",
              "7. Testes Realizados Sem Exploração Confirmada",
              "8. Plano de Remediação Priorizado", "9. Conclusão"]
-    posicoes = [pagina.index(t) for t in ordem]
-    assert posicoes == sorted(posicoes)
+    corpo = pagina[pagina.index('class="capa"'):]
+    indice, resto = corpo.split('class="indice">', 1)
+    resto = resto.split("</ol>", 1)[1]
+    posicoes = [resto.index(t) for t in ordem[1:]]
+    assert ordem[0] in indice and posicoes == sorted(posicoes)
     assert "default-src 'none'" in pagina and "<script" not in pagina.lower()
     assert "http://" not in pagina.replace("http://scripts.sil.org", "")   # nada externo
     assert "Empresa Exemplo Ltda." in pagina and "CONFIDENCIAL" in pagina
@@ -153,7 +156,8 @@ def test_docx_abre_e_tem_as_secoes(auditoria):
     assert len(titulos) == 11 and len(doc.tables) > 10
     sub = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
     assert "3.4 Pontos de Entrada" in sub and "3.5 Cobertura da Auditoria" in sub
-    assert doc.paragraphs[2].text == "Empresa Exemplo Ltda."
+    capa = [p.text for p in doc.tables[0].rows[0].cells[0].paragraphs]
+    assert "Empresa Exemplo Ltda." in capa
 
 
 def test_pdf_quando_ha_chromium(auditoria):
@@ -200,9 +204,9 @@ def test_relatorio_traz_painel_e_graficos():
             pass
         asyncio.run(run_review(scan, emit, {"source": {"kind": "local", "path": "app-vulneravel"}, "authorized": True}))
     pagina = report.to_html(scan)
-    assert 'class="indicadores"' in pagina
-    assert "Vulnerabilidades por severidade" in pagina
-    assert "Vulnerabilidades por categoria" in pagina
+    assert 'class="risco"' in pagina
+    assert "Plano de Correção" in pagina
+    assert "Por categoria" in pagina
     assert "OWASP Top 10 (2021)" in pagina
     assert report._esforco_total([{"remediacao": {"tempo_estimado": "2 a 4 horas"}},
                                   {"remediacao": {"tempo_estimado": "1 hora"}},

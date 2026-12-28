@@ -23,7 +23,7 @@ import os
 import re
 import time
 
-from . import __version__, cvss
+from . import __version__, cvss, plano
 from .models import SEVERITY_LABEL, Confidence, Finding, Scan
 
 _MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
@@ -40,6 +40,11 @@ def report_company() -> str:
     return " ".join(os.getenv("OPENKLOCK_REPORT_COMPANY", "").split())[:80]
 
 
+def _n(valor) -> str:
+    """Número com separador de milhar em português: 1.205."""
+    return f"{int(valor or 0):,}".replace(",", ".")
+
+
 def _primeira_frase(texto: str, limite: int = 170) -> str:
     t = " ".join((texto or "").split())
     frase = re.split(r"(?<=[.!?])\s", t, maxsplit=1)[0]
@@ -47,6 +52,8 @@ def _primeira_frase(texto: str, limite: int = 170) -> str:
 
 
 def _status(f: Finding) -> str:
+    if f.triage == "corrigido":
+        return "Corrigido (informado)"
     return "Em Aberto" if f.confidence == Confidence.CONFIRMED else "A Confirmar"
 
 
@@ -83,10 +90,12 @@ def _vulnerabilidade(f: Finding, scan: Scan) -> dict:
                           f"{f.evidence_line or f.line}."),
             "codigo": f.evidence,
             "codigo_rotulo": f.evidence_label or f"Trecho vulnerável ({f.url})",
+            "codigo_linha": f.evidence_line, "codigo_alvo": [f.line, f.line_end or f.line],
             "explicacao": f.explanation,
         }
         if not f.evidence:
-            passo.pop("codigo")
+            for k in ("codigo", "codigo_linha", "codigo_alvo"):
+                passo.pop(k)
             passo.pop("codigo_rotulo")
             passo["descricao"] = f"Ocorrência registrada em {f.url}."
         poc = [passo]
@@ -129,7 +138,7 @@ def _vulnerabilidade(f: Finding, scan: Scan) -> dict:
                        "acao": _primeira_frase(recs[0] if recs else f.title, 200),
                        "tempo_estimado": f.fix_effort or "A estimar"},
         # Campos adicionais do OpenKlock (ignorados por outros geradores).
-        "categoria": f.category_name, "confianca": f.confidence.value,
+        "categoria": f.category_name, "categoria_numero": f.category, "confianca": f.confidence.value,
         "fontes": f.sources, "cve": f.cve or "", "risco": f.risk_score,
         "nota_iniciante": f.beginner_note,
         "validacao": validacao_texto(f) if scan.mode == "review" else "",
@@ -163,7 +172,7 @@ def _review(scan: Scan) -> tuple[dict, dict, dict, dict]:
                   f"abrangendo {alvo}. Nenhum ambiente em execução foi testado."),
         "dominios": [], "ip": "", "infraestrutura": resumo_stack,
         "tipo_teste": "Revisão de Código com Foco em Segurança",
-        "subdominios_testados": f"{scan.files_total} arquivos analisados{lidos}",
+        "subdominios_testados": f"{_n(scan.files_total)} arquivos analisados{lidos}",
         "periodo": data_extenso(scan.created_at),
         "fora_escopo": ["Testes dinâmicos contra ambientes em execução",
                         "Infraestrutura de hospedagem e configurações fora do repositório",
@@ -202,8 +211,8 @@ def _review(scan: Scan) -> tuple[dict, dict, dict, dict]:
         "ferramentas": list(scan.tools_used),
     }
     superficie = {
-        "texto": (f"O projeto tem {scan.files_total} arquivos de texto analisados"
-                  + (f", {scan.surface.get('lines', 0)} linhas"
+        "texto": (f"O projeto tem {_n(scan.files_total)} arquivos de texto analisados"
+                  + (f", {_n(scan.surface.get('lines'))} linhas"
                      if scan.surface.get("lines") else "")
                   + (f" e {scan.surface.get('routes', 0)} rotas de servidor identificadas"
                      if scan.surface.get("routes") else "") + "."),
@@ -284,8 +293,33 @@ def _scan(scan: Scan) -> tuple[dict, dict, dict, dict]:
     return meta, escopo, metodologia, superficie
 
 
+def _revisao_posterior(scan: Scan) -> str:
+    """Frase sobre o que mudou depois da auditoria, por decisão de quem usa a ferramenta."""
+    corrigidos = sum(1 for f in scan.findings if f.triage == "corrigido")
+    falsos = sum(1 for f in scan.findings if f.triage == "falso")
+    partes = []
+    if corrigidos:
+        partes.append(f"{corrigidos} " + ("achado foi informado como corrigido"
+                                          if corrigidos == 1 else
+                                          "achados foram informados como corrigidos"))
+    if falsos:
+        partes.append(f"{falsos} " + ("foi marcado como alarme falso e saiu da lista"
+                                      if falsos == 1 else
+                                      "foram marcados como alarme falso e saíram da lista"))
+    if not partes:
+        return ""
+    return ("Depois da auditoria, na revisão feita pelo responsável, " + " e ".join(partes)
+            + ". A correção só é confirmada por uma nova auditoria.")
+
+
 def build(scan: Scan) -> dict:
     """Monta o findings.json de uma execução concluída."""
+    validos = [f for f in scan.findings if f.triage != "falso"]
+    falsos = [{"titulo": f.title, "arquivo": f.file, "linha": f.line or 0,
+               "regra": next(iter(reversed(f.tags or [])), ""),
+               "motivo": "Marcado como alarme falso por quem revisou o resultado."}
+              for f in scan.findings if f.triage == "falso"]
+    revisao = _revisao_posterior(scan)
     parte_meta, escopo, metodologia, superficie = (
         _review(scan) if scan.mode == "review" else _scan(scan))
     cliente = scan.owner or scan.target
@@ -304,13 +338,13 @@ def build(scan: Scan) -> dict:
     }
     return {
         "meta": meta,
-        "sumario_executivo": scan.summary,
+        "sumario_executivo": "\n\n".join(x for x in (scan.summary, revisao) if x),
         "escopo": escopo,
         "metodologia": metodologia,
         "superficie": superficie,
         "cadeia_ataque": [{"passo": c.get("passo", ""), "descricao": c.get("descricao", "")}
                           for c in scan.attack_chain],
-        "vulnerabilidades": [_vulnerabilidade(f, scan) for f in scan.findings],
+        "vulnerabilidades": [_vulnerabilidade(f, scan) for f in validos],
         "testes_sem_exploracao": [{"vetor": n.get("vetor", ""), "testado": n.get("testado", ""),
                                    "motivo": n.get("motivo", "")} for n in scan.not_found],
         "conclusao": scan.conclusion,
@@ -326,7 +360,8 @@ def build(scan: Scan) -> dict:
             "ia": {"provedor": scan.ai_provider, "modelo": scan.ai_model,
                    "uso": scan.ai_usage},
             "limitacoes": list(scan.limitations),
-            "indicios_descartados": list(scan.discarded),
+            "indicios_descartados": list(scan.discarded) + falsos,
+            "plano": plano.montar(validos),
             "mapa": scan.project_map,
             "cobertura": scan.coverage,
             "guias": scan.guides,

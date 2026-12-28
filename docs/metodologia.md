@@ -202,7 +202,9 @@ mesma ordem de seções. Quando o acabamento visual não está disponível, entr
 relatório em Markdown com a mesma estrutura.
 
 No OpenKlock, todos os formatos saem do mesmo conteúdo: HTML, PDF, DOCX, Markdown,
-findings.json, SARIF e CSV.
+findings.json, SARIF e CSV. O PDF tem também uma versão curta, o resumo executivo. Os achados
+são reunidos em um plano de correção, com poucas tarefas na ordem de fazer
+(`backend/plano.py`), usado na tela e no relatório.
 
 ## Catálogo de verificações
 
