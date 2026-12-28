@@ -1,0 +1,35 @@
+{
+  "descricao": "Casos rotulados do OpenKlock. Cada falha tem um par vulnerável e seguro. 'esperados' lista onde uma falha deve ser apontada (arquivo, linha e categorias aceitas). Qualquer achado em arquivo de 'seguros' conta como falso positivo. Tolerância de 3 linhas.",
+  "tolerancia_linhas": 3,
+  "esperados": [
+    {"arquivo": "01-segredos/vulneravel.js", "linha": 3, "categorias": [1], "falha": "Chave secreta da Stripe no código"},
+    {"arquivo": "02-supabase/supabase/migrations/20260101_pedidos.sql", "linha": 1, "categorias": [2], "falha": "Tabela sem Row Level Security"},
+    {"arquivo": "03-autenticacao/vulneravel.js", "linha": 5, "categorias": [3], "falha": "JWT lido sem verificar a assinatura"},
+    {"arquivo": "04-injecao/vulneravel.py", "linha": 5, "categorias": [4], "falha": "SQL montado com f-string"},
+    {"arquivo": "04-injecao/comando_vulneravel.js", "linha": 4, "categorias": [4], "falha": "Comando de sistema com dado da requisição"},
+    {"arquivo": "05-xss/Vulneravel.jsx", "linha": 4, "categorias": [5], "falha": "HTML do usuário renderizado sem sanitização"},
+    {"arquivo": "06-cors/vulneravel.js", "linha": 5, "categorias": [6], "falha": "CORS refletindo qualquer origem com credenciais"},
+    {"arquivo": "07-ssrf/vulneravel.js", "linha": 5, "categorias": [7], "falha": "Requisição do servidor para URL do usuário"},
+    {"arquivo": "08-upload/vulneravel.js", "linha": 2, "categorias": [8], "falha": "Upload sem limite de tamanho e tipo, em pasta pública"},
+    {"arquivo": "09-erros/vulneravel.js", "linha": 2, "categorias": [9], "falha": "Pilha de erro devolvida ao cliente"},
+    {"arquivo": "11-ia/Vulneravel.tsx", "linha": 3, "categorias": [11, 1, 14], "falha": "Chave de IA usada no navegador"},
+    {"arquivo": "13-logica/vulneravel.js", "linha": 2, "categorias": [13], "falha": "Preço aceito do cliente"},
+    {"arquivo": "14-build/vulneravel/settings.py", "linha": 3, "categorias": [14, 9], "falha": "Modo debug ligado"},
+    {"arquivo": "14-build/vulneravel/settings.py", "linha": 5, "categorias": [14, 6], "falha": "ALLOWED_HOSTS com curinga"}
+  ],
+  "seguros": [
+    "01-segredos/seguro.js",
+    "02-supabase/supabase/migrations/20260102_faturas.sql",
+    "03-autenticacao/seguro.js",
+    "04-injecao/seguro.py",
+    "04-injecao/comando_seguro.js",
+    "05-xss/Seguro.jsx",
+    "06-cors/seguro.js",
+    "07-ssrf/seguro.js",
+    "08-upload/seguro.js",
+    "09-erros/seguro.js",
+    "11-ia/Seguro.tsx",
+    "13-logica/seguro.js",
+    "14-build/seguro/settings.py"
+  ]
+}

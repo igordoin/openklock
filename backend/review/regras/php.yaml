@@ -13,6 +13,12 @@ rules:
           - pattern: pg_query($C, "..." . $X)
       - pattern-not: mysqli_query($C, "...")
       - pattern-not: $DB->query("...")
+      - pattern-not-inside: |
+          $X = intval(...);
+          ...
+      - pattern-not-inside: |
+          $X = (int) $V;
+          ...
     metadata:
       titulo: Consulta SQL montada com texto variável
       categoria: 4
@@ -120,3 +126,179 @@ rules:
       owasp: "A02:2021 - Cryptographic Failures"
       confianca: alta
       correcao: Recomenda-se usar password_hash e password_verify.
+
+  # Rastreamento do dado da requisição até o ponto sensível, mesmo passando por variáveis
+  # intermediárias (por exemplo, $id = $_GET['id']; ... "WHERE id = '$id'").
+  - id: php-rastreio-sql
+    languages: [php]
+    severity: ERROR
+    message: Dado da requisição chega a uma consulta SQL.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+          - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: intval(...)
+          - pattern: (int) $X
+          - pattern: mysqli_real_escape_string(...)
+          - pattern: $DB->real_escape_string(...)
+          - pattern: $DB->quote(...)
+          - pattern: is_numeric(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: mysqli_query($C, $Q, ...)
+          - pattern: $DB->query($Q, ...)
+          - pattern: mysql_query($Q, ...)
+          - pattern: pg_query($C, $Q)
+          - pattern: sqlite_query($C, $Q)
+    metadata:
+      titulo: Consulta SQL montada com dado da requisição
+      categoria: 4
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se usar prepared statements (PDO::prepare ou mysqli_prepare) com parâmetros.
+
+  - id: php-rastreio-comando
+    languages: [php]
+    severity: ERROR
+    message: Dado da requisição chega a um comando do sistema.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+          - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: escapeshellarg(...)
+          - pattern: intval(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: shell_exec(...)
+          - pattern: system(...)
+          - pattern: exec(...)
+          - pattern: passthru(...)
+          - pattern: popen(...)
+          - pattern: proc_open(...)
+    metadata:
+      titulo: Comando do sistema montado com dado da requisição
+      categoria: 4
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se evitar chamadas ao shell. Se forem inevitáveis, usar escapeshellarg e uma lista de valores permitidos.
+
+  - id: php-rastreio-include
+    languages: [php]
+    severity: ERROR
+    message: Dado da requisição decide qual arquivo é incluído.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+          - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern: basename(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: include $X;
+          - pattern: include_once $X;
+          - pattern: require $X;
+          - pattern: require_once $X;
+          - pattern: include($X)
+          - pattern: require($X)
+          - pattern: file_get_contents($X, ...)
+          - pattern: readfile($X, ...)
+    metadata:
+      titulo: Inclusão ou leitura de arquivo controlada pela requisição
+      categoria: 4
+      cwe: "CWE-98: PHP Remote File Inclusion"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se mapear o parâmetro para uma lista fixa de arquivos permitidos.
+
+  - id: php-rastreio-xss
+    languages: [php]
+    severity: WARNING
+    message: Dado da requisição vai para a página sem escape.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+          - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: htmlspecialchars(...)
+          - pattern: htmlentities(...)
+          - pattern: intval(...)
+          - pattern: strip_tags(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: echo $X;
+          - pattern: print($X);
+          - pattern: $HTML .= $X;
+    metadata:
+      titulo: Dado da requisição impresso na página sem escape
+      categoria: 5
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se aplicar htmlspecialchars na saída, com ENT_QUOTES e UTF-8.
+
+  - id: php-rastreio-redirecionamento
+    languages: [php]
+    severity: WARNING
+    message: Dado da requisição decide o destino de um redirecionamento.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_REQUEST
+    pattern-sinks:
+      - patterns:
+          - pattern: header($X, ...)
+          - metavariable-regex:
+              metavariable: $X
+              regex: (?is).*location.*
+    metadata:
+      titulo: Redirecionamento para destino controlado pela requisição
+      categoria: 7
+      cwe: "CWE-601: URL Redirection to Untrusted Site"
+      owasp: "A01:2021 - Broken Access Control"
+      confianca: media
+      correcao: Recomenda-se redirecionar só para caminhos internos ou para uma lista fixa de destinos.
+
+  - id: php-upload-sem-validacao
+    languages: [php]
+    severity: ERROR
+    message: Arquivo enviado é salvo com o nome original, sem conferir a extensão.
+    patterns:
+      - pattern: move_uploaded_file($_FILES[$K]['tmp_name'], $T)
+      - pattern-not-inside: |
+          if (<... $_FILES[$K]['type'] ...>) { ... }
+      - pattern-not-inside: |
+          if (<... getimagesize(...) ...>) { ... }
+      - pattern-not-inside: |
+          if (<... pathinfo(...) ...>) { ... }
+      - pattern-not-inside: |
+          if (<... in_array(...) ...>) { ... }
+      - pattern-not-inside: |
+          if (<... finfo_file(...) ...>) { ... }
+    metadata:
+      titulo: Upload salvo com o nome original e sem validar o tipo
+      categoria: 8
+      cwe: "CWE-434: Unrestricted Upload of File with Dangerous Type"
+      owasp: "A04:2021 - Insecure Design"
+      confianca: media
+      correcao: Recomenda-se validar extensão e tipo por lista de permitidos, gerar um nome novo e salvar fora da pasta servida.

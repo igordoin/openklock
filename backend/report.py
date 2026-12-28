@@ -160,7 +160,10 @@ def _linhas_ficha(v: dict, review: bool) -> list[tuple[str, str]]:
     linhas = [("Status", v["status"]), ("CVSS v3.1", v["cvss"]), ("CWE", v["cwe"]),
               ("OWASP", v["owasp"])]
     if review:
-        return linhas + [("Arquivo", v["endpoint"]), ("Projeto", v["escopo"])]
+        linhas += [("Arquivo", v["endpoint"]), ("Projeto", v["escopo"])]
+        if v.get("validacao"):
+            linhas.append(("Validação", v["validacao"]))
+        return linhas
     return linhas + [("Endpoint", v["endpoint"]), ("Autenticação", v["autenticacao"]),
                      ("Escopo", v["escopo"])]
 
@@ -258,6 +261,41 @@ def _cerca(codigo: str) -> str:
     return f"{cerca}\n{codigo}\n{cerca}"
 
 
+def _extras(d: dict) -> dict:
+    """Mapa, cobertura, guias e modelo de ameaças, prontos para qualquer formato."""
+    ok = d["openklock"]
+    mapa = ok.get("mapa") or {}
+    cob = ok.get("cobertura") or {}
+    mod = ok.get("modelo_ameacas") or {}
+    entradas = [[f"{e['metodo']} {e['caminho']}", f"{e['arquivo']}:{e['linha']}",
+                 e["protecao"]] for e in (mapa.get("entradas") or [])[:40]]
+    camadas = [[c["camada"], "executada" if c["rodou"] else "não executada",
+                "" if c.get("arquivos") is None else str(c["arquivos"])]
+               for c in cob.get("camadas") or []]
+    ameacas = [[a["tipo"], a["ameaca"], a["onde"],
+                a["situacao"] + (f" ({', '.join(a['achados'])})" if a["achados"] else ""),
+                a["verificar"]] for a in mod.get("ameacas") or []]
+    fronteiras = [[fr["de"], fr["para"], fr["por"]] for fr in mod.get("fronteiras") or []]
+    return {"entradas": entradas, "total_entradas": len(mapa.get("entradas") or []),
+            "componentes": [[c["nome"], str(c["total"])] for c in mapa.get("componentes")
+                            or []],
+            "camadas": camadas, "lacunas": list(cob.get("lacunas") or []),
+            "cobertura_texto": (
+                f"Foram analisados {cob.get('analisados', 0)} arquivos, dos quais "
+                f"{cob.get('arquivos_codigo', 0)} de código e {cob.get('lidos_ia', 0)} lidos "
+                f"por inteiro pela IA; {cob.get('fora', 0)} ficaram fora por serem binários, "
+                "grandes ou ignorados pelo projeto.") if cob else "",
+            "guias": [g["titulo"] for g in ok.get("guias") or []],
+            "ativos": list(mod.get("ativos") or []), "atores": list(mod.get("atores") or []),
+            "fronteiras": fronteiras, "ameacas": ameacas}
+
+
+TITULO_APENDICE = "Apêndice A. Modelo de Ameaças (Rascunho)"
+TEXTO_APENDICE = ("Rascunho no formato STRIDE, montado a partir do mapa do projeto e dos "
+                  "achados desta auditoria. Serve de ponto de partida para a equipe revisar "
+                  "e completar; não substitui a análise de arquitetura.")
+
+
 def to_markdown(scan: Scan) -> str:
     d = findings_json.build(scan)
     m, vulns, ok = d["meta"], d["vulnerabilidades"], d["openklock"]
@@ -311,6 +349,9 @@ def to_markdown(scan: Scan) -> str:
         a(f"| {f['fase']} | {_md(f['nome'])} | {_md(f['descricao'])} |")
     if met["ferramentas"]:
         a("\nCamadas e ferramentas executadas: " + _md("; ".join(met["ferramentas"])) + ".")
+    x = _extras(d)
+    if x["guias"]:
+        a("\nGuias de revisão aplicados à stack: " + _md(", ".join(x["guias"])) + ".")
 
     s = d["superficie"]
     a("\n## 3. Superfície de Ataque Mapeada\n")
@@ -327,6 +368,20 @@ def to_markdown(scan: Scan) -> str:
         a("\n### 3.3 Enumeração de Subdomínios\n\n| Subdomínio | Situação |\n| --- | --- |")
         for f in s["subdominios"]:
             a(f"| {_md(f['subdominio'])} | {_md(f['tecnologia'])} |")
+    if review and x["entradas"]:
+        a(f"\n### 3.4 Pontos de Entrada\n\n{x['total_entradas']} ponto(s) de entrada "
+          "identificados no código. A coluna de proteção é um indício de leitura.\n")
+        a("| Entrada | Local | Proteção |\n| --- | --- | --- |")
+        for e1, e2, e3 in x["entradas"]:
+            a(f"| `{_md(e1)}` | `{_md(e2)}` | {_md(e3)} |")
+    if review and x["camadas"]:
+        a(f"\n### 3.5 Cobertura da Auditoria\n\n{_md(x['cobertura_texto'])}\n")
+        a("| Camada | Situação | Arquivos |\n| --- | --- | --- |")
+        for c1, c2, c3 in x["camadas"]:
+            a(f"| {_md(c1)} | {c2} | {c3} |")
+        if x["lacunas"]:
+            a("\nO que ficou de fora ou merece atenção:\n")
+            L.extend(f"- {_md(l)}" for l in x["lacunas"])
 
     a("\n## 4. Resumo das Vulnerabilidades\n")
     a("| Vulnerabilidade | Criticidade | Impacto ao Negócio |\n| --- | --- | --- |")
@@ -388,6 +443,18 @@ def to_markdown(scan: Scan) -> str:
 
     a("\n## 9. Conclusão\n")
     a(_md(d["conclusao"]) or "Conclusão não disponível.")
+    if review and x["ameacas"]:
+        a(f"\n## {TITULO_APENDICE}\n\n{TEXTO_APENDICE}\n")
+        a("**Ativos:** " + _md("; ".join(x["ativos"])) + "\n")
+        a("**Atores:** " + _md("; ".join(x["atores"])) + "\n")
+        if x["fronteiras"]:
+            a("| De | Para | Por onde |\n| --- | --- | --- |")
+            for f1, f2, f3 in x["fronteiras"]:
+                a(f"| {_md(f1)} | {_md(f2)} | {_md(f3)} |")
+        a("\n| Tipo | Ameaça | Onde | Situação | O que conferir |\n"
+          "| --- | --- | --- | --- | --- |")
+        for linha in x["ameacas"]:
+            a("| " + " | ".join(_md(c) for c in linha) + " |")
     a(f"\n---\n\nRelatório gerado pelo OpenKlock {__version__}. A versão com acabamento "
       "visual está disponível em HTML, PDF e DOCX.")
     return "\n".join(L) + "\n"
@@ -673,6 +740,9 @@ def to_html(scan: Scan) -> str:
     if met["ferramentas"]:
         a("<p>Camadas e ferramentas executadas: " + _e("; ".join(met["ferramentas"]))
           + ".</p>")
+    x = _extras(d)
+    if x["guias"]:
+        a("<p>Guias de revisão aplicados à stack: " + _e(", ".join(x["guias"])) + ".</p>")
 
     # 3
     s = d["superficie"]
@@ -692,6 +762,19 @@ def to_html(scan: Scan) -> str:
         a(_tabela(["Subdomínio", "Situação"], [
             [f'<span class="mono">{_e(f["subdominio"])}</span>', _e(f["tecnologia"])]
             for f in s["subdominios"]]))
+    if review and x["entradas"]:
+        a(f"<h3>3.4 Pontos de Entrada</h3><p>{x['total_entradas']} ponto(s) de entrada "
+          "identificados no código. A coluna de proteção é um indício de leitura.</p>")
+        a(_tabela(["Entrada", "Local", "Proteção"], [
+            [f'<span class="mono">{_e(e1)}</span>', f'<span class="mono">{_e(e2)}</span>',
+             _e(e3)] for e1, e2, e3 in x["entradas"]]))
+    if review and x["camadas"]:
+        a(f"<h3>3.5 Cobertura da Auditoria</h3><p>{_e(x['cobertura_texto'])}</p>")
+        a(_tabela(["Camada", "Situação", "Arquivos"],
+                  [[_e(c1), _e(c2), _e(c3)] for c1, c2, c3 in x["camadas"]]))
+        if x["lacunas"]:
+            a("<p>O que ficou de fora ou merece atenção:</p><ul>"
+              + "".join(f"<li>{_e(l)}</li>" for l in x["lacunas"]) + "</ul>")
 
     # 4
     a("<h2>4. Resumo das Vulnerabilidades</h2>")
@@ -790,6 +873,17 @@ def to_html(scan: Scan) -> str:
     # 9
     a("<h2>9. Conclusão</h2>")
     a(_paragrafos(d["conclusao"]) or "<p>Conclusão não disponível.</p>")
+    if review and x["ameacas"]:
+        a(f"<h2>{_e(TITULO_APENDICE)}</h2><p>{_e(TEXTO_APENDICE)}</p>")
+        a(_tabela([], [["Ativos", _e("; ".join(x["ativos"]))],
+                       ["Atores", _e("; ".join(x["atores"]))]], "ficha"))
+        if x["fronteiras"]:
+            a("<h3>Fronteiras de confiança</h3>")
+            a(_tabela(["De", "Para", "Por onde"],
+                      [[_e(c) for c in f] for f in x["fronteiras"]]))
+        a("<h3>Ameaças</h3>")
+        a(_tabela(["Tipo", "Ameaça", "Onde", "Situação", "O que conferir"],
+                  [[_e(c) for c in l] for l in x["ameacas"]], "ameacas"))
     a(f'<p class="rodape">Relatório gerado pelo OpenKlock {_e(__version__)}. O conteúdo '
       "reflete o material analisado na data de execução.</p>")
 
@@ -1046,6 +1140,9 @@ def to_docx(scan: Scan) -> bytes:
            [[f["fase"], f["nome"], f["descricao"]] for f in met["fases"]], [2, 4.6, 9.6])
     if met["ferramentas"]:
         par("Camadas e ferramentas executadas: " + "; ".join(met["ferramentas"]) + ".")
+    x = _extras(d)
+    if x["guias"]:
+        par("Guias de revisão aplicados à stack: " + ", ".join(x["guias"]) + ".")
 
     s = d["superficie"]
     doc.add_heading("3. Superfície de Ataque Mapeada", 1)
@@ -1063,6 +1160,19 @@ def to_docx(scan: Scan) -> bytes:
         doc.add_heading("3.3 Enumeração de Subdomínios", 2)
         tabela(["Subdomínio", "Situação"],
                [[f["subdominio"], f["tecnologia"]] for f in s["subdominios"]], [7, 9.2])
+    if review and x["entradas"]:
+        doc.add_heading("3.4 Pontos de Entrada", 2)
+        par(f"{x['total_entradas']} ponto(s) de entrada identificados no código. A coluna de "
+            "proteção é um indício de leitura.")
+        tabela(["Entrada", "Local", "Proteção"], x["entradas"], [6.2, 6.4, 3.6])
+    if review and x["camadas"]:
+        doc.add_heading("3.5 Cobertura da Auditoria", 2)
+        par(x["cobertura_texto"])
+        tabela(["Camada", "Situação", "Arquivos"], x["camadas"], [9.2, 4, 3])
+        if x["lacunas"]:
+            par("O que ficou de fora ou merece atenção:", negrito=True, depois=3)
+            for l in x["lacunas"]:
+                doc.add_paragraph(str(l), style="List Bullet")
 
     doc.add_heading("4. Resumo das Vulnerabilidades", 1)
     tabela(["Vulnerabilidade", "Criticidade", "Impacto ao Negócio"],
@@ -1126,6 +1236,17 @@ def to_docx(scan: Scan) -> bytes:
     doc.add_heading("9. Conclusão", 1)
     for bloco in str(d["conclusao"] or "Conclusão não disponível.").split("\n\n"):
         par(" ".join(bloco.split()))
+    if review and x["ameacas"]:
+        doc.add_heading(TITULO_APENDICE, 1)
+        par(TEXTO_APENDICE)
+        tabela([], [["Ativos", "; ".join(x["ativos"])], ["Atores", "; ".join(x["atores"])]],
+               [3.4, 12.8])
+        if x["fronteiras"]:
+            doc.add_heading("Fronteiras de confiança", 2)
+            tabela(["De", "Para", "Por onde"], x["fronteiras"], [4.4, 4.4, 7.4])
+        doc.add_heading("Ameaças", 2)
+        tabela(["Tipo", "Ameaça", "Onde", "Situação", "O que conferir"], x["ameacas"],
+               [2.6, 3.8, 3.6, 2.6, 3.6])
     par(f"Relatório gerado pelo OpenKlock {__version__}.", cor=cinza, tamanho=8.5)
 
     # Numeração de lista reinicia por vulnerabilidade apenas no Word; mantido simples.

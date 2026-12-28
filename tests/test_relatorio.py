@@ -50,8 +50,11 @@ def test_findings_json_segue_o_esquema_do_padrao(auditoria):
     assert set(m) == {"empresa", "tipo_teste", "contratante", "data_execucao", "ambiente",
                       "data_elaboracao", "tipo_relatorio", "versao", "classificacao_detalhe"}
     assert [f["nome"] for f in d["metodologia"]["fases"]] == [
-        "Revisão automatizada", "Checagens manuais de segurança web",
-        "Varredura de segredos", "Análise de dependências"]
+        "Reconhecimento", "Busca guiada pelo catálogo", "Segredos e dependências",
+        "Validação dos achados", "Modelo de ameaças e relatório"]
+    assert d["openklock"]["mapa"]["entradas"] and d["openklock"]["modelo_ameacas"]["ameacas"]
+    assert d["openklock"]["cobertura"]["camadas"] and d["openklock"]["guias"]
+    assert all(v["validacao"] for v in d["vulnerabilidades"])
     v = d["vulnerabilidades"][0]
     assert set(v) >= {"id", "nome", "severidade", "status", "cvss", "cwe", "owasp", "endpoint",
                       "autenticacao", "escopo", "impacto_resumo", "descricao",
@@ -145,8 +148,11 @@ def test_docx_abre_e_tem_as_secoes(auditoria):
     dados = report.to_docx(auditoria)
     doc = docx.Document(io.BytesIO(dados))
     titulos = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
-    assert titulos[0] == "Informações do Relatório" and titulos[-1] == "9. Conclusão"
-    assert len(titulos) == 10 and len(doc.tables) > 10
+    assert titulos[0] == "Informações do Relatório" and titulos[-2] == "9. Conclusão"
+    assert titulos[-1] == "Apêndice A. Modelo de Ameaças (Rascunho)"
+    assert len(titulos) == 11 and len(doc.tables) > 10
+    sub = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
+    assert "3.4 Pontos de Entrada" in sub and "3.5 Cobertura da Auditoria" in sub
     assert doc.paragraphs[2].text == "Empresa Exemplo Ltda."
 
 

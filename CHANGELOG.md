@@ -2,6 +2,48 @@
 
 O que mudou em cada versão do OpenKlock.
 
+## 1.2.0
+
+### Validação em camadas
+
+- **Conferência automática, sem IA:** antes do relatório, cada achado tem o arquivo, a
+  linha e o trecho conferidos contra o código. O que não confere sai da lista ou volta a
+  ser indício, com o motivo registrado.
+- **Segunda leitura que contesta cada achado:** com IA, uma leitura independente, com outro
+  prompt, tenta derrubar cada achado. Veredictos: mantido, precisa validar (com o fato que
+  falta conferir) ou descartado (com o motivo). Limite por execução em
+  `OPENKLOCK_CONTEST_MAX`.
+- A ficha de cada achado, na tela e no relatório, mostra como ele foi validado.
+
+### Mapa, cobertura e modelo de ameaças
+
+- **Mapa do projeto:** pontos de entrada de mais de dez frameworks e plataformas, com indício de
+  login, componentes sensíveis e fronteiras de confiança. Nova aba **Mapa e cobertura**.
+- **Cobertura:** o que cada camada revisou e o que ficou de fora, na tela e na seção 3.5
+  do relatório.
+- **Modelo de ameaças:** rascunho STRIDE ligado aos achados, na aba **Modelo de ameaças**,
+  em Markdown e como apêndice do relatório.
+- **Guias por tecnologia:** 11 guias próprios (Supabase, Firebase, Next.js, front sem
+  servidor, Node.js, Python, Django, PHP, IA, pagamentos e sessões), escolhidos pela stack e
+  usados pela IA na leitura e na segunda leitura. Laravel, Symfony e Slim passam a ser
+  identificados.
+
+### Desempenho
+
+- Comparação de desempenho publicada em `docs/desempenho.md`, reproduzível com
+  `scripts/benchmark.py`: casos rotulados com par vulnerável e seguro, e falhas documentadas
+  do OWASP Juice Shop, OWASP NodeGoat e DVWA.
+- A medição levou a 8 regras novas de análise semântica (44 no total): rastreamento do
+  dado da requisição em PHP até consulta, comando, página, inclusão de arquivo,
+  redirecionamento e upload, sanitização do Angular desligada e escape automático de
+  templates desligado.
+- Achados agrupados guardam até 200 ocorrências (antes, 30).
+
+### Skill
+
+- A metodologia passa a existir também como skill, em `skills/openklock`, para Claude Code,
+  Cursor, Codex e outros assistentes compatíveis com Agent Skills.
+
 ## 1.1.1
 
 ### Licença

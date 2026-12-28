@@ -93,7 +93,20 @@ class FakeAnthropic:
         system = body.get("system")
         system = system[0]["text"] if isinstance(system, list) and system else (system or "")
         user = body["messages"][0]["content"]
-        if "resumo de um projeto" in system:
+        if "segunda leitura de uma auditoria" in system:
+            titulo = re.search(r"Título: (.+)", user).group(1)
+            local = re.search(r"Local: (.+)", user).group(1)
+            if "upload" in local:
+                veredito = {"veredito": "descartado",
+                            "motivo": "O tipo do arquivo é conferido antes de salvar."}
+            elif "prazo de expiração" in titulo:
+                veredito = {"veredito": "precisa_validar", "motivo": "Depende da sessão.",
+                            "fato_pendente": "Conferir se o middleware renova o token."}
+            else:
+                veredito = {"veredito": "confirmado",
+                            "motivo": "O dado do usuário chega ao trecho " + T + " sem filtro."}
+            texto = json.dumps(veredito, ensure_ascii=False)
+        elif "resumo de um projeto" in system:
             texto = json.dumps({
                 "projeto": [{"regra": "rl-ausente", "confirmado": True, "motivo": "Sem limite."},
                             {"regra": "hdr-ausentes", "confirmado": False,

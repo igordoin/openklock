@@ -14,3 +14,5 @@ docs
 workspace/*
 !workspace/LEIA-ME.txt
 node_modules
+benchmark
+skills

@@ -50,6 +50,29 @@ def _status(f: Finding) -> str:
     return "Em Aberto" if f.confidence == Confidence.CONFIRMED else "A Confirmar"
 
 
+def validacao_texto(f: Finding) -> str:
+    """Como o achado foi validado, numa frase, para a ficha do relatório."""
+    partes = []
+    c = f.checks or {}
+    if c.get("arquivo") and c.get("linha"):
+        partes.append("arquivo, linha e trecho conferidos automaticamente" if c.get("trecho")
+                      else "arquivo e linha conferidos; o trecho não confere e precisa de "
+                           "revisão")
+    v = f.validation or {}
+    rotulo = {"confirmado": "mantido pela segunda leitura",
+              "precisa_validar": "a segunda leitura pede validação",
+              "nao_contestado": "segunda leitura não realizada"}.get(v.get("verdict", ""))
+    if rotulo and v.get("by") == "segunda leitura":
+        frase = rotulo + (f" ({v['reason'].rstrip('.')})" if v.get("reason") else "")
+        if v.get("pending"):
+            frase += f"; falta conferir: {v['pending'].rstrip('.')}"
+        partes.append(frase)
+    elif f.confidence == Confidence.CONFIRMED and not v and f.kind == "review":
+        partes.append("confirmado por regra de precisão alta ou base pública")
+    texto = "; ".join(partes)
+    return (texto[0].upper() + texto[1:] + ".") if texto else ""
+
+
 def _vulnerabilidade(f: Finding, scan: Scan) -> dict:
     recs = [r for r in (f.recommendations or ([f.remediation] if f.remediation else []))
             if r]
@@ -109,6 +132,7 @@ def _vulnerabilidade(f: Finding, scan: Scan) -> dict:
         "categoria": f.category_name, "confianca": f.confidence.value,
         "fontes": f.sources, "cve": f.cve or "", "risco": f.risk_score,
         "nota_iniciante": f.beginner_note,
+        "validacao": validacao_texto(f) if scan.mode == "review" else "",
     }
 
 
@@ -150,20 +174,30 @@ def _review(scan: Scan) -> tuple[dict, dict, dict, dict]:
     }
     metodologia = {
         "descricao": ("A revisão combina verificação automatizada e leitura do código, "
-                      "com registro de arquivo e linha para cada achado. Somente o que foi "
-                      "confirmado no código é reportado como vulnerabilidade em aberto."),
+                      "com registro de arquivo e linha para cada achado. Cada achado é "
+                      "conferido automaticamente contra o código e, com IA conectada, "
+                      "passa por uma segunda leitura independente que tenta derrubá-lo. "
+                      "Somente o que resiste a essas camadas é reportado como "
+                      "vulnerabilidade em aberto."),
         "fases": [
-            {"fase": "Fase 1", "nome": "Revisão automatizada",
-             "descricao": "Revisão do código por motor automatizado, com comentários no "
-                          "nível de linha."},
-            {"fase": "Fase 2", "nome": "Checagens manuais de segurança web",
-             "descricao": "Verificação das 14 categorias do catálogo, com busca de "
-                          "indícios e confirmação pela leitura dos trechos."},
-            {"fase": "Fase 3", "nome": "Varredura de segredos",
-             "descricao": "Busca de chaves, tokens e credenciais no código versionado."},
-            {"fase": "Fase 4", "nome": "Análise de dependências",
-             "descricao": "Cruzamento das versões declaradas com bases públicas de "
-                          "vulnerabilidades."},
+            {"fase": "Fase 1", "nome": "Reconhecimento",
+             "descricao": "Mapa do projeto (pontos de entrada, componentes sensíveis e "
+                          "fronteiras de confiança) e escolha dos guias de revisão da "
+                          "stack identificada."},
+            {"fase": "Fase 2", "nome": "Busca guiada pelo catálogo",
+             "descricao": "Verificação das 14 categorias do catálogo por busca de padrões, "
+                          "análise semântica, configuração de infraestrutura, revisão "
+                          "automatizada e leitura do código pela IA."},
+            {"fase": "Fase 3", "nome": "Segredos e dependências",
+             "descricao": "Busca de chaves, tokens e credenciais e cruzamento das versões "
+                          "das bibliotecas com bases públicas de vulnerabilidades."},
+            {"fase": "Fase 4", "nome": "Validação dos achados",
+             "descricao": "Conferência automática de arquivo, linha e trecho, sem IA, e "
+                          "segunda leitura independente que contesta cada achado antes "
+                          "do relatório."},
+            {"fase": "Fase 5", "nome": "Modelo de ameaças e relatório",
+             "descricao": "Rascunho do modelo de ameaças no formato STRIDE, ligado aos "
+                          "achados, e consolidação do relatório."},
         ],
         "ferramentas": list(scan.tools_used),
     }
@@ -293,5 +327,9 @@ def build(scan: Scan) -> dict:
                    "uso": scan.ai_usage},
             "limitacoes": list(scan.limitations),
             "indicios_descartados": list(scan.discarded),
+            "mapa": scan.project_map,
+            "cobertura": scan.coverage,
+            "guias": scan.guides,
+            "modelo_ameacas": scan.threat_model,
         },
     }

@@ -169,7 +169,7 @@ def _finding(h: Hit, files: dict[str, SourceFile], secrets: dict[str, list[str]]
         category=cat.number if cat else 0,
         category_name=cat.name if cat else "Outros",
         evidence_label=(f"Trecho vulnerável ({h.file}:{h.line})" if trecho else ""),
-        evidence_line=ini or None, locations=locais[:30],
+        evidence_line=ini or None, locations=locais[:200],
         explanation=sem_travessao(explicacao), impact=sem_travessao(impacto),
         recommendations=[sem_travessao(r) for r in recs],
         fix_priority=h.priority or _prioridade(sev),

@@ -864,3 +864,37 @@ table.prioridades tr.agrupado .ordem{color:var(--texto-3)}
 .cartoes + .cartao,.cartao + .cartoes{margin-top:22px}
 .comparacao-numeros + .linhas,.comparacao-numeros + ul{border-top:0}
 .corrigidas-lista li:first-child{border-top:0}
+
+/* Validação de cada achado */
+.validacao{list-style:none;margin:0 0 6px;padding:0;counter-reset:v}
+.validacao li{position:relative;padding:8px 0 8px 34px;border-bottom:1px solid var(--linha);
+  font-size:14.5px;line-height:1.5;color:var(--texto-2)}
+.validacao li::before{counter-increment:v;content:counter(v);position:absolute;left:0;top:8px;
+  width:22px;height:22px;border:1px solid var(--linha-2);font:600 12px/20px var(--mono);
+  text-align:center;color:var(--texto-2);background:var(--fundo-2)}
+.validacao li b{color:var(--texto)}
+.validacao li.atencao::before{border-color:var(--medio);color:var(--medio)}
+
+/* Mapa e cobertura */
+.numeros.quatro{grid-template-columns:repeat(4,1fr)}
+td.alerta{color:var(--alto)}
+.lacunas{margin:6px 0 0;padding-left:20px;font-size:14.5px;color:var(--texto-2)}
+.lacunas li{margin:4px 0}
+.guias details{border-bottom:1px solid var(--linha);padding:10px 0}
+.guias summary{cursor:pointer;font-weight:600}
+.guias ul{margin:8px 0 2px;padding-left:20px;font-size:14px;color:var(--texto-2)}
+
+/* Modelo de ameaças */
+.ameacas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.ameaca{border:1px solid var(--linha-2);border-left:4px solid var(--linha-2);
+  background:var(--fundo-2);padding:16px 18px 10px}
+.ameaca.falha{border-left-color:var(--critico)}
+.ameaca.indicio{border-left-color:var(--medio)}
+.ameaca .tipo{font:500 11.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--texto-3);margin:0 0 6px}
+.ameaca h4{font-size:15.5px;line-height:1.45;margin:0 0 10px}
+.ameaca .ficha div{grid-template-columns:104px 1fr}
+.simples{margin:0;padding-left:18px;font-size:14.5px}
+.simples li{margin:3px 0}
+@media (max-width:980px){.ameacas{grid-template-columns:minmax(0,1fr)}
+  .numeros.quatro{grid-template-columns:repeat(2,1fr)}}

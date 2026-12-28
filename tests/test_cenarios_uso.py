@@ -94,7 +94,7 @@ class _IA:
 def _rodar(monkeypatch, respostas):
     chamadas = []
 
-    async def falso(ai, choice, fi, hints, secrets, stack):
+    async def falso(ai, choice, fi, hints, secrets, stack, sistema=None):
         chamadas.append(choice)
         return respostas(len(chamadas))
 

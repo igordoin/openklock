@@ -7,5 +7,12 @@
 tests/
 # O catálogo guarda os padrões de busca, e um padrão sempre casa com ele mesmo.
 backend/review/catalog.py
+# O mapa do projeto reconhece rotas, uploads e consultas por padrões, que casam com a busca.
+backend/review/mapa.py
 # As regras do Opengrep descrevem trechos vulneráveis, e a busca por padrões casa com elas.
 backend/review/regras/
+# Os casos da comparação de desempenho são vulneráveis de propósito.
+benchmark/
+# Os guias e a skill descrevem falhas em texto, com exemplos de código vulnerável.
+backend/review/guias/
+skills/

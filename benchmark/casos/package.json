@@ -1,0 +1,14 @@
+{
+  "name": "casos-openklock",
+  "private": true,
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2",
+    "openai": "^5.0.0",
+    "react": "^19.0.0",
+    "stripe": "^18.0.0",
+    "@supabase/supabase-js": "^2.50.0"
+  }
+}

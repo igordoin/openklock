@@ -7,8 +7,12 @@ Executa as fases da metodologia em ordem e emite eventos para a interface a cada
   Fase 3  Varredura de segredos e análise de dependências
   Fase 1  Revisão automatizada pelo motor open-code-review
   Fase 2  Leitura do código pela IA (confirma ou descarta os indícios)
-  Fase 4  Triagem e consolidação
-  Fase 5  Relatório
+  Fase 4  Triagem e consolidação, conferência automática (sem IA) e segunda leitura que
+          contesta cada achado (com IA)
+  Fase 5  Modelo de ameaças e relatório
+
+Antes da busca, o mapa do projeto (pontos de entrada, componentes e fronteiras de
+confiança) e os guias da stack orientam a IA e dão a cobertura da auditoria.
 
 O motor roda depois da busca por padrões porque recebe o código já com os segredos
 censurados, e antes da IA porque os apontamentos dele entram como indícios para ela.
@@ -29,11 +33,11 @@ from .. import storage
 from ..ai import AI
 from ..enrichment import enrich
 from ..models import (
-    Confidence, Scan, ScanStatus, ev_done, ev_files, ev_finding, ev_log, ev_meta,
+    Confidence, Scan, ScanStatus, ev_done, ev_extra, ev_files, ev_finding, ev_log, ev_meta,
     ev_progress, ev_replace, ev_stack, ev_stage, ev_summary, ev_surface, ev_usage,
 )
-from . import (analisadores, catalog, deps, llm_review, ocr_engine, patterns, secrets,
-               selection, stack)
+from . import (ameacas, analisadores, catalog, conferencia, contestacao, deps, guias,
+               llm_review, mapa, ocr_engine, patterns, secrets, selection, stack)
 from . import triage, workspace
 from .workspace import Checkout, WorkspaceError
 
@@ -41,6 +45,7 @@ ETAPA_ESCOPO = "Escopo e autorização"
 ETAPA_CODIGO = "Obtenção do código"
 ETAPA_INVENTARIO = "Inventário de arquivos"
 ETAPA_STACK = "Identificação da stack"
+ETAPA_MAPA = "Mapa do projeto"
 ETAPA_SEGREDOS = "Varredura de segredos"
 ETAPA_DEPS = "Análise de dependências"
 ETAPA_ANALISE = "Análise semântica do código"
@@ -48,13 +53,18 @@ ETAPA_INFRA = "Configuração de infraestrutura"
 ETAPA_MOTOR = "Revisão automatizada (motor)"
 ETAPA_IA = "Leitura do código pela IA"
 ETAPA_TRIAGEM = "Triagem e consolidação"
+ETAPA_CONFERENCIA = "Conferência automática"
+ETAPA_CONTESTACAO = "Segunda leitura (contestação)"
+ETAPA_AMEACAS = "Modelo de ameaças"
 ETAPA_RELATORIO = "Relatório"
 
-_GRUPOS = [("Preparação", [ETAPA_ESCOPO, ETAPA_CODIGO, ETAPA_INVENTARIO, ETAPA_STACK]),
+_GRUPOS = [("Preparação", [ETAPA_ESCOPO, ETAPA_CODIGO, ETAPA_INVENTARIO, ETAPA_STACK,
+                           ETAPA_MAPA]),
            ("Catálogo de verificações", [c.label for c in catalog.CATALOG]),
            ("Ferramentas e IA", [ETAPA_SEGREDOS, ETAPA_DEPS, ETAPA_ANALISE, ETAPA_INFRA,
                                  ETAPA_MOTOR, ETAPA_IA]),
-           ("Fecho", [ETAPA_TRIAGEM, ETAPA_RELATORIO])]
+           ("Validação", [ETAPA_TRIAGEM, ETAPA_CONFERENCIA, ETAPA_CONTESTACAO]),
+           ("Fecho", [ETAPA_AMEACAS, ETAPA_RELATORIO])]
 STAGES = [etapa for _titulo, etapas in _GRUPOS for etapa in etapas]
 
 
@@ -68,6 +78,7 @@ def stage_groups() -> list[list]:
 
 _PESO = {ETAPA_ESCOPO: 1, ETAPA_CODIGO: 6, ETAPA_INVENTARIO: 2, ETAPA_STACK: 1,
          ETAPA_SEGREDOS: 4, ETAPA_DEPS: 6, ETAPA_ANALISE: 8, ETAPA_INFRA: 4, ETAPA_MOTOR: 16, ETAPA_IA: 40, ETAPA_TRIAGEM: 4,
+         ETAPA_MAPA: 2, ETAPA_CONFERENCIA: 1, ETAPA_CONTESTACAO: 14, ETAPA_AMEACAS: 1,
          ETAPA_RELATORIO: 6}
 
 
@@ -262,6 +273,27 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
         # ---- Fase 2: as 14 categorias (busca por padrões) ---------------------
         ps = await asyncio.to_thread(patterns.scan_project, files, stk, co, only)
         por_caminho = {f.path: f for f in files}
+
+        # ---- Fase 0: mapa do projeto e guias da stack -----------------------------
+        await passos.start(ETAPA_MAPA)
+        mapa_proj = await asyncio.to_thread(mapa.construir, files, ps.files, stk, only)
+        scan.project_map = mapa_proj
+        guias_sel = guias.selecionar(stk)
+        scan.guides = guias.resumo(guias_sel)
+        guias_texto = guias.para_ia(guias_sel)
+        mapa_resumo = mapa.resumo_para_ia(mapa_proj)
+        await emit(ev_extra("project_map", mapa_proj))
+        await emit(ev_extra("guides", scan.guides))
+        r = mapa_proj["resumo"]
+        await log(f"{r['entradas']} ponto(s) de entrada, {r['componentes']} componente(s) "
+                  f"sensível(is) e {len(mapa_proj['fronteiras'])} fronteira(s) de confiança"
+                  + (f"; {r['sem_sinal_de_login']} entrada(s) sem sinal de login no código"
+                     if r["sem_sinal_de_login"] else ""), "ok", "mapa")
+        if guias_sel:
+            await log("guias da stack aplicados: " + ", ".join(g.titulo for g in guias_sel),
+                      "ok", "mapa")
+        await passos.done(ETAPA_MAPA, r["entradas"], "entradas")
+
         previa = triage.consolidate(copy.deepcopy(ps.hits), [], por_caminho, ps.secrets)
         triage.number(previa.findings)
         superficie = {"files": len(files), "lines": ps.lines,
@@ -447,7 +479,8 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
                 await emit(ev_usage(_uso(ai, tokens_motor)))
 
             reviews, interrompido = await llm_review.review_files(
-                ai, escolhidos, ps.files, hits, ps.secrets, resumo_stack, ao_terminar)
+                ai, escolhidos, ps.files, hits, ps.secrets, resumo_stack, ao_terminar,
+                llm_review.sistema(guias_texto, mapa_resumo))
             ok = [r for r in reviews if r.ok]
             ia_rodou = bool(ok)
             for r in ok:
@@ -497,27 +530,94 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
         if any(f.cve for f in achados):
             achados = await enrich(achados)      # EPSS e KEV para dependências com CVE
         triage.number(achados)
-        scan.findings = achados
         scan.not_found = resultado.not_found
-        scan.discarded = resultado.discarded[:200]
-        for f in achados:
-            if f.file in ps.files:
-                ps.files[f.file].hits = sum(1 for x in achados if x.file == f.file)
-        com_achado = {f.file for f in achados}
-        scan.files = [
-            {"path": fi.path, "side": fi.side, "lines": fi.lines, "route": fi.route,
-             "reviewed": fi.reviewed,
-             "findings": sum(1 for x in achados if x.file == fi.path)}
-            for fi in sorted(ps.files.values(), key=lambda x: x.path)
-            if fi.path in com_achado or fi.reviewed][:400]
-        scan.surface = superficie
-        confirmados = sum(1 for f in achados if f.confidence == Confidence.CONFIRMED)
-        await log(f"{len(achados)} achado(s): {confirmados} confirmado(s), "
-                  f"{len(achados) - confirmados} para revisão; "
-                  f"{len(resultado.discarded)} indício(s) descartado(s)", "ok", "triagem")
-        await emit(ev_replace(achados))
-        await emit(ev_files(scan.files))
+        descartados = list(resultado.discarded)
+        await _publicar(scan, achados, ps.files, emit)
+        await log(f"{len(achados)} achado(s) após consolidar as camadas; "
+                  f"{len(descartados)} indício(s) descartado(s) na leitura", "ok", "triagem")
         await passos.done(ETAPA_TRIAGEM, len(achados), "achados")
+
+        # ---- Fase 4: conferência automática (sem IA) ---------------------------
+        await passos.start(ETAPA_CONFERENCIA)
+        achados, recusados = await asyncio.to_thread(conferencia.conferir, achados,
+                                                     por_caminho)
+        descartados += recusados
+        sem_trecho = sum(1 for f in achados if f.checks.get("trecho") is False)
+        await log(f"arquivo, linha e trecho conferidos em {len(achados) + len(recusados)} "
+                  f"achado(s): {len(recusados)} recusado(s)"
+                  + (f", {sem_trecho} voltaram para revisão" if sem_trecho else ""),
+                  "hit" if recusados or sem_trecho else "ok", "conferencia")
+        await passos.done(ETAPA_CONFERENCIA, len(recusados), "recusados")
+
+        # ---- Fase 4: segunda leitura que contesta os achados -------------------
+        contestou = False
+        if ai.enabled:
+            await passos.start(ETAPA_CONTESTACAO)
+            feitos = {"n": 0}
+            total_cand = max(1, sum(1 for f in achados if contestacao.elegivel(f)))
+
+            async def ao_contestar(f, v) -> None:
+                feitos["n"] += 1
+                if v:
+                    rotulo = {"confirmado": "mantido", "precisa_validar": "precisa validar",
+                              "descartado": "derrubado"}[v["verdict"]]
+                    await log(f"{f.file}:{f.line} {f.title}: {rotulo}",
+                              "hit" if v["verdict"] == "confirmado" else "info",
+                              "contestacao")
+                await passos.parcial(ETAPA_CONTESTACAO, feitos["n"] / total_cand * 0.9)
+                await emit(ev_usage(_uso(ai, tokens_motor)))
+
+            achados, derrubados, cstats = await contestacao.contestar(
+                ai, achados, por_caminho, ps.secrets, guias_texto, mapa_resumo,
+                resumo_stack, ao_contestar)
+            descartados += derrubados
+            contestou = cstats["contestados"] > 0
+            if cstats["candidatos"] > cstats["limite"]:
+                scan.limitations.append(
+                    f"A segunda leitura contestou os {cstats['limite']} achados de maior "
+                    f"risco; {cstats['candidatos'] - cstats['limite']} ficaram sem essa "
+                    "camada (limite OPENKLOCK_CONTEST_MAX).")
+            if cstats["falhas"]:
+                scan.limitations.append(f"A segunda leitura não pôde ser feita em "
+                                        f"{cstats['falhas']} achado(s).")
+            if contestou:
+                scan.tools_used.append(f"Segunda leitura que contesta os achados "
+                                       f"({scan.ai_model})")
+            await log(f"{cstats['contestados']} achado(s) contestado(s): "
+                      f"{cstats['confirmado']} mantido(s), {cstats['precisa_validar']} "
+                      f"precisam de validação, {cstats['descartado']} derrubado(s)",
+                      "ok", "contestacao")
+            await passos.done(ETAPA_CONTESTACAO, cstats["descartado"], "derrubados")
+        else:
+            scan.limitations.append("Sem IA conectada: a segunda leitura, que contesta cada "
+                                    "achado antes do relatório, não foi feita.")
+            await passos.skip(ETAPA_CONTESTACAO)
+
+        triage.number(achados)
+        scan.discarded = descartados[:200]
+        await _publicar(scan, achados, ps.files, emit)
+        confirmados = sum(1 for f in achados if f.confidence == Confidence.CONFIRMED)
+        await log(f"{len(achados)} achado(s) no relatório: {confirmados} confirmado(s), "
+                  f"{len(achados) - confirmados} para revisão; {len(descartados)} "
+                  "descartado(s) ao longo da validação", "ok", "triagem")
+        scan.surface = superficie
+        lidos_ia = {r.path for r in reviews if r.ok}
+        scan.coverage = mapa.cobertura(
+            mapa_proj, files, ps.files, wstats, lidos_ia,
+            {"opengrep": (og.ferramenta.split(" ")[0] if og.ferramenta else ""),
+             "trivy": bool(tv.ferramenta),
+             "dependencias": bool(dstats.get("packages") and dstats.get("complete")),
+             "contestacao": contestou}, achados, only)
+        await emit(ev_extra("coverage", scan.coverage))
+
+        # ---- Fase 5: modelo de ameaças ------------------------------------------
+        await passos.start(ETAPA_AMEACAS)
+        scan.threat_model = ameacas.construir(mapa_proj, stk, achados)
+        await emit(ev_extra("threat_model", scan.threat_model))
+        rm = scan.threat_model["resumo"]
+        await log(f"modelo de ameaças com {len(scan.threat_model['ameacas'])} ameaça(s): "
+                  f"{rm['falha encontrada']} com falha encontrada", "ok", "ameacas")
+        await passos.done(ETAPA_AMEACAS, len(scan.threat_model["ameacas"]), "ameaças")
 
         # ---- Fase 5: relatório --------------------------------------------------
         await passos.start(ETAPA_RELATORIO)
@@ -537,7 +637,10 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
                          f"{c['kept']} {'continua' if c['kept'] == 1 else 'continuam'}.")
         extra = (f"Foram analisados {len(files):,} arquivos".replace(",", ".")
                  + (f", dos quais {scan.files_reviewed} lidos pela IA" if ia_rodou else "")
-                 + f". Tecnologias identificadas: {stack.summary(stk, relatorio=True)}." + comparado)
+                 + f". Tecnologias identificadas: {stack.summary(stk, relatorio=True)}." + comparado
+                 + " Antes do relatório, cada achado passou pela conferência automática de "
+                 "arquivo, linha e trecho" + (" e por uma segunda leitura independente, que "
+                                              "tenta derrubá-lo" if contestou else "") + ".")
         scan.summary = await ai.executive_summary(achados, scan.target, "review", extra)
         scan.conclusion = await ai.conclusion(achados, scan.target, "review")
         scan.ai_usage = _uso(ai, tokens_motor)
@@ -575,6 +678,25 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
     finally:
         if co is not None and os.getenv("OPENKLOCK_KEEP_CODE") != "1":
             await asyncio.to_thread(workspace.cleanup, co)
+
+
+async def _publicar(scan: Scan, achados: list, info: dict, emit) -> None:
+    """Grava a lista de achados na execução e avisa a interface."""
+    scan.findings = achados
+    for fi in info.values():
+        fi.hits = 0
+    for f in achados:
+        if f.file in info:
+            info[f.file].hits += 1
+    com_achado = {f.file for f in achados}
+    scan.files = [
+        {"path": fi.path, "side": fi.side, "lines": fi.lines, "route": fi.route,
+         "reviewed": fi.reviewed,
+         "findings": sum(1 for x in achados if x.file == fi.path)}
+        for fi in sorted(info.values(), key=lambda x: x.path)
+        if fi.path in com_achado or fi.reviewed][:400]
+    await emit(ev_replace(achados))
+    await emit(ev_files(scan.files))
 
 
 def _uso(ai: AI, tokens_motor: int = 0) -> dict:

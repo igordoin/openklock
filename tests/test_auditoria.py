@@ -47,10 +47,11 @@ def test_auditoria_sem_ia_cobre_o_catalogo_e_marca_o_que_falta_confirmar():
     assert confirmados and revisar
     assert any("Sem IA conectada" in x for x in scan.limitations)
     assert scan.owner == "Empresa Exemplo Ltda." and "Autorização declarada" in scan.authorization
-    # eventos: primeiro o meta com as 26 etapas, por último o done
-    assert eventos[0]["type"] == "meta" and len(eventos[0]["stages"]) == 26
-    assert eventos[0]["groups"] == [[0, "Preparação"], [4, "Catálogo de verificações"],
-                                    [18, "Ferramentas e IA"], [24, "Fecho"]]
+    # eventos: primeiro o meta com as 30 etapas, por último o done
+    assert eventos[0]["type"] == "meta" and len(eventos[0]["stages"]) == 30
+    assert eventos[0]["groups"] == [[0, "Preparação"], [5, "Catálogo de verificações"],
+                                    [19, "Ferramentas e IA"], [25, "Validação"],
+                                    [28, "Fecho"]]
     assert eventos[-1]["type"] == "done" and eventos[-1]["status"] == "done"
     etapas = [e["name"] for e in eventos if e["type"] == "stage" and e["state"] != "start"]
     assert etapas == runner.STAGES            # ordem de exibição igual à de execução
@@ -91,8 +92,10 @@ def test_auditoria_com_ia_confirma_descarta_e_acrescenta(monkeypatch, exemplo):
     assert scan.status == ScanStatus.DONE and scan.ai_provider == "anthropic"
     assert scan.ai_model == "claude-sonnet-5-5" and scan.files_reviewed >= 15
 
-    # Tudo que a IA leu sai confirmado; o que ela não confirmou vira descartado.
-    assert all(f.confidence == Confidence.CONFIRMED for f in scan.findings)
+    # Tudo que a IA leu sai confirmado, salvo o que a segunda leitura mandou validar;
+    # o que ela não confirmou vira descartado.
+    assert all(f.confidence == Confidence.CONFIRMED for f in scan.findings
+               if f.validation.get("verdict") != "precisa_validar")
     regras_descartadas = {d["regra"] for d in scan.discarded}
     assert {"overfetch", "cfg-erros-ignorados", "dep-script-instalacao"} <= regras_descartadas
     assert "hdr-ausentes" in regras_descartadas          # veredito da análise do projeto
@@ -103,12 +106,13 @@ def test_auditoria_com_ia_confirma_descarta_e_acrescenta(monkeypatch, exemplo):
     proprio = next(f for f in scan.findings if "prazo de expiração" in f.title)
     assert proprio.file == "src/app/api/login/route.ts" and proprio.line == 19
     assert "jwt.sign" in proprio.evidence and proprio.sources == ["leitura pela IA"]
+    assert proprio.confidence == Confidence.REVIEW      # a segunda leitura pediu validação
     # Achado sem evidência localizável no arquivo é recusado.
     assert not any("Achado inventado" in t for t in titulos)
 
     # Confirmação de indício soma as duas fontes.
     sqli = next(f for f in scan.findings if f.file == "src/app/api/busca/route.ts")
-    assert sqli.sources == ["busca por padrões", "leitura pela IA"]
+    assert sqli.sources == ["busca por padrões", "leitura pela IA", "segunda leitura"]
 
     # Regra de precisão alta permanece mesmo quando a IA não fala dela.
     assert any(f.title.startswith("Tabela criada sem Row Level Security") or
@@ -247,3 +251,91 @@ def test_exclusoes_do_projeto_aparecem_nas_limitacoes(tmp_path, monkeypatch):
     aviso = [x for x in scan.limitations if ".openklockignore" in x]
     assert aviso and "2 itens" in aviso[0] and "supabase/" in aviso[0]
     assert ".openklockignore" in report.to_markdown(scan)
+
+
+def test_segunda_leitura_contesta_cada_achado(monkeypatch, exemplo):
+    fake = FakeAnthropic()
+    conectar(monkeypatch, fake)
+    scan, eventos = _rodar()
+    assert scan.status == ScanStatus.DONE
+
+    # A contestação usa outro prompt e recebe os guias da stack e o mapa do projeto.
+    contestacoes = [r for r in fake.requests if r["body"] and "segunda leitura" in
+                    json.dumps(r["body"].get("system"), ensure_ascii=False)]
+    assert contestacoes
+    leitura = next(r for r in fake.requests if r["body"] and "CAMPOS DE CADA ACHADO" in
+                   json.dumps(r["body"].get("system"), ensure_ascii=False))
+    sistema = json.dumps(leitura["body"]["system"], ensure_ascii=False)
+    assert "Guia: Supabase" in sistema and "MAPA DO PROJETO" in sistema
+
+    # Derrubado sai da lista e fica registrado com o motivo.
+    assert not any("upload" in f.file for f in scan.findings)
+    assert any(d["motivo"].startswith("Contestado na segunda leitura") for d in scan.discarded)
+    # Precisa validar volta a ser indício, com o fato pendente.
+    pendente = next(f for f in scan.findings if "prazo de expiração" in f.title)
+    assert pendente.confidence == Confidence.REVIEW
+    assert pendente.validation["verdict"] == "precisa_validar"
+    assert "middleware" in pendente.validation["pending"]
+    # Mantido ganha a fonte "segunda leitura" e o veredito sem travessão.
+    mantido = next(f for f in scan.findings if f.validation.get("verdict") == "confirmado")
+    assert "segunda leitura" in mantido.sources and not tem_travessao(
+        mantido.validation["reason"])
+    # Achados de dependência não passam pela contestação.
+    assert all(not f.validation for f in scan.findings if f.category == 10)
+    assert any("Segunda leitura" in t for t in scan.tools_used)
+
+
+def test_conferencia_automatica_registra_arquivo_linha_e_trecho(exemplo):
+    scan, _ = _rodar()
+    assert scan.findings
+    for f in scan.findings:
+        if f.file:
+            assert f.checks["arquivo"] and f.checks["linha"]
+    assert sum(1 for f in scan.findings if f.checks.get("trecho")) >= len(scan.findings) // 2
+
+
+def test_conferencia_recusa_achado_sem_arquivo_ou_linha():
+    from backend.models import Finding, Severity
+    from backend.review import conferencia
+    from backend.review.workspace import SourceFile
+    import tempfile, pathlib
+    pasta = pathlib.Path(tempfile.mkdtemp())
+    arq = pasta / "a.js"
+    arq.write_text("const a = 1;\n// comentário\nquery(`select ${x}`)\n", encoding="utf-8")
+    sf = SourceFile(path="a.js", abs=arq, size=arq.stat().st_size, ext=".js")
+    base = dict(title="t", severity=Severity.HIGH, kind="review", category=4)
+    bom = Finding(file="a.js", line=3, evidence="query(`select ${x}`)", evidence_line=3,
+                  **base)
+    linha_errada = Finding(file="a.js", line=40, evidence="x", evidence_line=40, **base)
+    sem_arquivo = Finding(file="b.js", line=1, evidence="x", evidence_line=1, **base)
+    comentario = Finding(file="a.js", line=2, evidence="// comentário", evidence_line=2,
+                         confidence=Confidence.CONFIRMED, **base)
+    mantidos, recusados = conferencia.conferir([bom, linha_errada, sem_arquivo, comentario],
+                                               {"a.js": sf})
+    assert [f.line for f in mantidos] == [3, 2] and len(recusados) == 2
+    assert bom.checks == {"arquivo": True, "linha": True, "trecho": True}
+    assert comentario.checks["trecho"] is False
+    assert comentario.confidence == Confidence.REVIEW
+    assert all(r["motivo"].startswith("Conferência automática") for r in recusados)
+
+
+def test_mapa_cobertura_e_modelo_de_ameacas(exemplo):
+    scan, eventos = _rodar()
+    m = scan.project_map
+    caminhos = {e["caminho"] for e in m["entradas"]}
+    assert {"/api/busca", "/api/login", "/api/pedidos/[id]"} <= caminhos
+    login = next(e for e in m["entradas"] if e["caminho"] == "/api/login")
+    assert login["protecao"] == "pública por natureza"
+    assert any(fr["para"] == "Supabase" for fr in m["fronteiras"])
+    assert {g["id"] for g in scan.guides} >= {"supabase", "nextjs"}
+    c = scan.coverage
+    assert c["analisados"] > 0 and c["unidades"] and c["lacunas"]
+    assert any(cam["camada"].startswith("Conferência") and cam["rodou"] for cam in c["camadas"])
+    t = scan.threat_model
+    assert {a["stride"] for a in t["ameacas"]} >= {"S", "T", "R", "I", "D", "E"}
+    assert any(a["situacao"] == "falha encontrada" and a["achados"] for a in t["ameacas"])
+    tipos = {e.get("key") for e in eventos if e["type"] == "extra"}
+    assert tipos >= {"project_map", "guides", "coverage", "threat_model"}
+    from backend.review import ameacas
+    md = ameacas.para_markdown(scan.target, t)
+    assert md.startswith("# Modelo de ameaças") and "STRIDE" in md

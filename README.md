@@ -17,8 +17,11 @@
 <p align="center">
   <a href="#instalar">Instalar</a> ·
   <a href="#como-usar">Como usar</a> ·
+  <a href="#como-cada-achado-é-validado">Validação</a> ·
   <a href="#corrigir-com-ia">Corrigir com IA</a> ·
   <a href="#o-que-é-verificado">O que é verificado</a> ·
+  <a href="#desempenho">Desempenho</a> ·
+  <a href="#usar-como-skill">Skill</a> ·
   <a href="#relatório">Relatório</a> ·
   <a href="#privacidade-e-segurança">Privacidade</a> ·
   <a href="README.en.md">English</a>
@@ -36,13 +39,16 @@ assistentes de IA, como Lovable, Cursor, v0, Bolt e Replit.
 
 |  |  |
 | --- | --- |
-| **14 categorias de falha** | 75 verificações calibradas para aplicações web, 36 regras de análise semântica para oito linguagens, configuração de Docker, Terraform e Kubernetes, senhas e chaves esquecidas e bibliotecas com vulnerabilidade conhecida |
+| **14 categorias de falha** | 75 verificações calibradas para aplicações web, 44 regras de análise semântica para oito linguagens, configuração de Docker, Terraform e Kubernetes, senhas e chaves esquecidas e bibliotecas com vulnerabilidade conhecida |
+| **Validação em camadas** | Cada achado é conferido contra o código (arquivo, linha e trecho) e, com IA, contestado por uma segunda leitura independente que tenta derrubá-lo antes de chegar até você |
 | **Cada falha explicada** | Trecho do código, impacto, o que fazer e uma explicação para quem está começando |
+| **Mapa e modelo de ameaças** | Pontos de entrada, fronteiras de confiança, o que foi revisado por qual camada e um rascunho STRIDE ligado aos achados |
 | **Prompt de correção** | Um clique copia o pedido pronto para o Lovable, Cursor, v0, Bolt, Claude ou ChatGPT corrigir a falha |
 | **Comparação entre auditorias** | Mostra o que foi corrigido, o que é novo e o que continua desde a última vez |
 | **Relatório profissional** | PDF, Word, HTML, Markdown, SARIF, CSV e findings.json |
 | **IA opcional** | Funciona sem IA e sem custo. Com a sua chave, cada indício é confirmado pela leitura do código |
 | **Seu código fica com você** | Roda na sua máquina, com a porta aberta só para ela, e o código é apagado ao fim da auditoria |
+| **Também como skill** | A mesma metodologia para usar dentro do Claude Code, Cursor, Codex e outros assistentes de código |
 
 ## Instalar
 
@@ -189,10 +195,50 @@ achados filtrados.
 <img src="docs/img/painel-tecnico.png" alt="Visão técnica: categorias, CVSS, OWASP Top 10, CWE e arquivos" width="100%">
 
 Cada achado traz arquivo e linha, o trecho do código, severidade, CVSS 3.1, CWE, OWASP,
-impacto, recomendação e uma explicação para quem está começando. O que ainda é indício
-aparece marcado como provável, separado do que foi confirmado.
+impacto, recomendação, uma explicação para quem está começando e o registro de como foi
+validado. O que ainda é indício aparece marcado como provável, separado do que foi
+confirmado.
 
-<img src="docs/img/achado.png" alt="Achado aberto: aviso de indício, classificação, trecho vulnerável, impacto e recomendação" width="100%">
+## Como cada achado é validado
+
+Ferramenta de segurança que alarma à toa perde a confiança de quem usa. Por isso, antes de
+entrar no relatório, cada achado passa por camadas que tentam provar que ele está errado:
+
+1. **Encontrado** por uma das camadas de busca: catálogo, análise semântica, segredos,
+   dependências, infraestrutura ou leitura pela IA. Com IA, cada arquivo é lido com os
+   **guias da stack** do projeto (Supabase, Firebase, Next.js, Django, PHP e outros).
+2. **Conferência automática, sem IA.** O arquivo citado existe? A linha existe e tem
+   código? O trecho exibido é igual ao do arquivo? Achado que não passa sai da lista;
+   trecho que não confere volta a ser indício.
+3. **Segunda leitura, com IA.** Uma leitura separada, com outro prompt e sem acesso ao
+   raciocínio da primeira, recebe o achado e o código e tenta derrubá-lo: procura a
+   validação, a proteção ou o contexto que tornaria a falha falsa. O veredito é mantido,
+   precisa de validação (com o fato que falta conferir) ou descartado (com o motivo).
+
+Tudo fica registrado: a ficha do achado mostra por onde ele passou, e os descartados
+aparecem na aba Relatório, com o motivo.
+
+<img src="docs/img/achado.png" alt="Achado aberto: aviso de indício, classificação, como foi validado e trecho vulnerável" width="100%">
+
+### Mapa do projeto e cobertura
+
+Antes de procurar falhas, o OpenKlock monta o mapa do projeto: pontos de entrada (rotas,
+ações de servidor, funções de borda, webhooks), com sinal de login quando há; componentes
+sensíveis (banco, login, arquivos, pagamentos, IA); e as fronteiras de confiança entre eles.
+A aba **Mapa e cobertura** mostra também o que foi revisado por qual camada e o que ficou de
+fora. O relatório deixa de mostrar só o que foi encontrado e passa a dizer o que foi coberto.
+
+<img src="docs/img/mapa.png" alt="Mapa e cobertura: pontos de entrada, fronteiras de confiança e camadas executadas" width="100%">
+
+### Modelo de ameaças
+
+No fim da auditoria, o OpenKlock monta um rascunho do modelo de ameaças no formato STRIDE,
+com ativos, atores, fronteiras e, para cada ameaça, onde ela pode acontecer neste projeto,
+os achados que a confirmam e o que conferir. Sai em Markdown, para a equipe revisar, e entra
+no relatório como apêndice. Serve também como evidência em ISO 27001 e em questionários de
+segurança de clientes.
+
+<img src="docs/img/ameacas.png" alt="Modelo de ameaças: ativos, atores e ameaças STRIDE com os achados ligados" width="100%">
 
 ## Corrigir com IA
 
@@ -236,6 +282,9 @@ cole a chave e clique em **Testar e conectar**. A chave fica só na memória do 
 | Varredura de segredos e análise de dependências | sim | sim |
 | Leitura do código, arquivo a arquivo | não | sim |
 | Indícios da busca por padrões | marcados como "a revisar" | confirmados ou descartados |
+| Guias da stack na leitura | não | sim |
+| Conferência automática de arquivo, linha e trecho | sim | sim |
+| Segunda leitura que contesta cada achado | não | sim |
 | Motor open-code-review | não | sim, quando instalado |
 | Análise entre arquivos e cadeia de ataque | não | sim, nas profundidades completa e profunda |
 | Custo | nenhum | tokens do seu provedor |
@@ -273,11 +322,12 @@ instalado é pulado e aparece nas limitações do relatório.
 | Ferramenta | O que faz | Licença |
 | --- | --- | --- |
 | Catálogo do OpenKlock | 75 verificações nas 14 categorias, calibradas para aplicações criadas com IA | PolyForm Shield |
-| [Opengrep](https://github.com/opengrep/opengrep) | Análise semântica com 36 regras próprias do OpenKlock para Python, JavaScript, TypeScript, PHP, Java, Go, C# e Ruby | LGPL 2.1 |
+| [Opengrep](https://github.com/opengrep/opengrep) | Análise semântica com 44 regras próprias do OpenKlock para Python, JavaScript, TypeScript, PHP, Java, Go, C# e Ruby | LGPL 2.1 |
 | [Trivy](https://github.com/aquasecurity/trivy) | Configuração insegura em Dockerfile, Terraform, Kubernetes, Helm e CloudFormation | Apache 2.0 |
 | [gitleaks](https://github.com/gitleaks/gitleaks) | Centenas de formatos de senha e chave, inclusive no histórico do git | MIT |
 | Base [OSV](https://osv.dev), CISA KEV e EPSS | Vulnerabilidades das bibliotecas, consultadas ao vivo em cada auditoria, com destaque para as exploradas ativamente | dados públicos |
 | [open-code-review](https://github.com/alibaba/open-code-review) | Revisão automatizada linha a linha, com a IA conectada | Apache 2.0 |
+| Guias por tecnologia | 11 guias próprios (Supabase, Firebase, Next.js, front sem servidor, Node.js, Python, Django, PHP, IA, pagamentos e sessões), usados pela IA na leitura e na segunda leitura | PolyForm Shield |
 
 As vulnerabilidades de bibliotecas não vêm de uma lista gravada na ferramenta: a cada
 auditoria, as versões do projeto são consultadas direto na base OSV, que reúne os avisos do
@@ -305,6 +355,45 @@ Todos seguem a mesma ordem: sumário executivo, escopo e metodologia, superfíci
 resumo das vulnerabilidades, cadeia de ataque, evidências e recomendações, testes sem
 exploração confirmada, plano de remediação priorizado e conclusão. Para que a sua empresa
 apareça na capa como responsável pela avaliação, defina `OPENKLOCK_REPORT_COMPANY`.
+
+## Desempenho
+
+Os números ficam em [docs/desempenho.md](docs/desempenho.md), com o detalhe de cada caso, e
+qualquer pessoa reproduz com `python scripts/benchmark.py`. Medição da versão 1.2.0, sem IA:
+
+| Medição | Resultado |
+| --- | --- |
+| Casos rotulados (par vulnerável e seguro para cada falha) | 14 de 14 falhas encontradas; 2 de 13 arquivos seguros com alarme |
+| [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) | 5 de 7 falhas documentadas encontradas |
+| [OWASP NodeGoat](https://github.com/OWASP/NodeGoat) | 4 de 5 falhas documentadas encontradas |
+| [DVWA](https://github.com/digininja/DVWA) | 5 de 6 falhas documentadas encontradas |
+
+O que não é encontrado fica registrado na página de desempenho, para orientar as próximas
+versões.
+
+## Usar como skill
+
+A metodologia do OpenKlock também existe como skill, para rodar dentro do seu assistente
+de código (Claude Code, Cursor, Codex, OpenCode e outros que aceitam o formato de Agent
+Skills). Está em [skills/openklock](skills/openklock).
+
+```bash
+npx skills add https://github.com/igordoin/openklock --skill openklock
+```
+
+Ou copie a pasta `skills/openklock` para a pasta de skills do seu assistente (no Claude
+Code, `~/.claude/skills/`). Depois, peça: "faça uma auditoria de segurança deste projeto".
+
+| | Ferramenta (Docker) | Skill |
+| --- | --- | --- |
+| Onde roda | No seu computador, com interface no navegador | Dentro do assistente de código que você já usa |
+| Precisa de IA | Não. A IA é opcional e melhora o resultado | Sim, é o próprio assistente que lê o código |
+| Ferramentas determinísticas | Opengrep, Trivy, gitleaks, bases OSV, KEV e EPSS | Usa o findings.json da ferramenta, quando existe |
+| Resultado | Painel, relatório em PDF, Word, HTML, SARIF e mais | Arquivos Markdown e findings.json no projeto |
+| Para quem | Quem quer auditar sem configurar nada | Quem já trabalha com assistente de código |
+
+As duas se completam: rode a ferramenta para as camadas determinísticas e a skill para a
+leitura aprofundada no assistente.
 
 ## Linha de comando e CI
 
@@ -379,6 +468,19 @@ pytest
 
 Os testes não usam rede nem chave de IA. O guia está em [CONTRIBUTING.md](CONTRIBUTING.md),
 e as mudanças de cada versão, em [CHANGELOG.md](CHANGELOG.md).
+
+## Referências e créditos
+
+A metodologia e os textos do OpenKlock são próprios, escritos em português. Duas
+referências abertas inspiraram as camadas da versão 1.2, sem cópia de texto:
+
+- [security-audit-skill](https://github.com/cloudflare/security-audit-skill), da
+  Cloudflare (licença MIT): a ideia de mapear o projeto antes de caçar falhas, registrar a
+  cobertura, contestar cada achado com um agente diferente de quem o encontrou e conferir
+  os registros antes do relatório.
+- O trabalho aberto do time de Product Security da Red Hat, com a biblioteca prodsec-skills
+  e o módulo agentic-threat-modeling: a ideia de guias de revisão por tecnologia e de modelo
+  de ameaças feito a partir do código.
 
 ## Autoria
 

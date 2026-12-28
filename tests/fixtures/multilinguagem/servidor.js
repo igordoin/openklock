@@ -14,4 +14,8 @@ app.get("/ping", (req, res) => {
   crypto.createHash("md5").update(req.body.password);
   https.request({ host: "x", rejectUnauthorized: false });
   setTimeout(() => fazer(), 100);                           // seguro
+  this.html = this.sanitizer.bypassSecurityTrustHtml(req.query.descricao);
+  this.icone = this.sanitizer.bypassSecurityTrustHtml("<b>ok</b>");      // seguro
+  swig.setDefaults({ autoescape: false });
+  nunjucks.configure("views", { autoescape: true });                      // seguro
 });

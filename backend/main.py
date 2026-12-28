@@ -12,7 +12,7 @@ Rotas principais:
   POST /api/review/preview            mostra o que seria lido, sem gastar tokens
   GET  /api/scans, /api/scan/{id}     histórico e estado de uma execução
   POST /api/scan/{id}/cancel          cancela
-  GET  /api/scan/{id}/report          relatório (?format=html|pdf|docx|md|json|sarif|csv)
+  GET  /api/scan/{id}/report          relatório (?format=html|pdf|docx|md|json|sarif|csv|ameacas)
   POST /api/scan/{id}/baseline        marca um achado como falso positivo
   POST /api/ai/chat                   assistente
   WS   /ws/scan/{id}                  eventos (reenviados desde o início a cada conexão)
@@ -661,6 +661,13 @@ async def scan_report(scan_id: str, format: str = "html", download: int = 0):
     if fmt == "csv":
         return Response(report.to_csv(scan), media_type="text/csv; charset=utf-8",
                         headers=anexo("csv", True))
+    if fmt in ("ameacas", "threat-model"):
+        from .review import ameacas
+        texto = ameacas.para_markdown(scan.target, scan.threat_model)
+        if not texto:
+            return _erro_relatorio("Esta auditoria não tem modelo de ameaças.", 404)
+        return Response(texto, media_type="text/markdown; charset=utf-8",
+                        headers=anexo("modelo-de-ameacas.md", True))
     return Response(report.to_html(scan), media_type="text/html; charset=utf-8",
                     headers=anexo("html"))
 

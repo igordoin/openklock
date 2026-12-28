@@ -143,6 +143,12 @@ def detect(files: list[SourceFile]) -> dict:
             for dep in deps:
                 if dep in NPM:
                     _add(stack, *NPM[dep])
+        elif f.name == "composer.json" and f.path.count("/") <= 2:
+            texto = (read_text(f) or "").lower()
+            for dep, rotulo in (("laravel/framework", "Laravel"), ("symfony/", "Symfony"),
+                                ("slim/slim", "Slim")):
+                if f'"{dep}' in texto:
+                    _add(stack, "frameworks", rotulo)
         elif f.name in ("requirements.txt", "pyproject.toml", "Pipfile") \
                 and f.path.count("/") <= 3:
             texto = (read_text(f) or "").lower()
@@ -154,7 +160,8 @@ def detect(files: list[SourceFile]) -> dict:
     # src/ chega ao navegador. Isso muda a leitura de várias regras.
     fw = set(stack["frameworks"])
     servidor = fw & {"Next.js", "Nuxt", "SvelteKit", "Remix", "Astro", "Express", "Fastify",
-                     "Hono", "Koa", "NestJS", "Django", "Flask", "FastAPI", "Starlette"}
+                     "Hono", "Koa", "NestJS", "Django", "Flask", "FastAPI", "Starlette",
+                     "Laravel", "Symfony", "Slim"}
     stack["somente_front"] = bool(fw & {"Vite", "React", "Vue", "Svelte", "Angular"}) \
         and not servidor
     stack["web"] = bool(fw or stack["baas"]) or any(

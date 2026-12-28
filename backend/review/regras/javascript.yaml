@@ -142,3 +142,39 @@ rules:
       owasp: "A02:2021 - Cryptographic Failures"
       confianca: alta
       correcao: Recomenda-se usar bcrypt, scrypt ou Argon2 para guardar senhas.
+
+  - id: js-angular-sanitizacao-desligada
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Sanitização do Angular desligada para um valor variável.
+    patterns:
+      - pattern-either:
+          - pattern: $S.bypassSecurityTrustHtml($X)
+          - pattern: $S.bypassSecurityTrustScript($X)
+          - pattern: $S.bypassSecurityTrustUrl($X)
+          - pattern: $S.bypassSecurityTrustResourceUrl($X)
+      - pattern-not: $S.$F("...")
+    metadata:
+      titulo: Sanitização do Angular desligada para conteúdo variável
+      categoria: 5
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se não usar bypassSecurityTrust com dado do usuário; deixe o Angular sanitizar ou use DOMPurify antes.
+
+  - id: js-template-sem-escape
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Escape automático dos templates desligado.
+    pattern-either:
+      - pattern: '$E.$F({..., autoescape: false, ...})'
+      - pattern: '$E.$F($A, {..., autoescape: false, ...})'
+      - pattern: '$F({..., autoescape: false, ...})'
+
+    metadata:
+      titulo: Escape automático de templates desligado
+      categoria: 5
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+      confianca: media
+      correcao: Recomenda-se manter o escape automático ligado e desligar só em trechos específicos, já sanitizados.

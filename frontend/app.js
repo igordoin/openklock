@@ -1093,6 +1093,11 @@
       case "usage":
         e.usage = ev.usage || {}; marcar("visao");
         break;
+      case "extra":
+        if (["project_map", "guides", "coverage", "threat_model"].indexOf(ev.key) >= 0) {
+          e[ev.key] = ev.value; marcar("mapa", "ameacas", "abas");
+        }
+        break;
       case "finding":
         e.findings.push(ev.finding);
         e.tempo.push({ t: t, tipo: "achado", quem: SEV[ev.finding.severity],
@@ -1123,7 +1128,7 @@
           if (scan.created_at && scan.finished_at) {
             e.duracaoReal = scan.finished_at - scan.created_at;
           }
-          marcar("topo", "visao", "relatorio");
+          marcar("topo", "visao", "relatorio", "mapa", "ameacas", "achados");
         }, function () {});
         marcar("topo", "etapas", "visao", "relatorio", "abas");
         break;
@@ -1170,7 +1175,7 @@
     e.logsDesenhados = 0;
     e.painelDe = "";
     ["topo", "etapas", "abas", "visao", "achados", "arquivos", "tempo", "atividade",
-     "relatorio", "assistente"].forEach(function (k) { e.sujo[k] = true; });
+     "relatorio", "assistente", "mapa", "ameacas"].forEach(function (k) { e.sujo[k] = true; });
     atualizarExec();
     if (S.relogio) clearInterval(S.relogio);
     S.relogio = setInterval(function () {
@@ -1195,7 +1200,8 @@
     }
     if (mudouAba || sujo[e.aba]) {
       ({ visao: abaVisao, achados: abaAchados, arquivos: abaArquivos, tempo: abaTempo,
-         atividade: abaAtividade, relatorio: abaRelatorio, assistente: abaAssistente
+         atividade: abaAtividade, relatorio: abaRelatorio, assistente: abaAssistente,
+         mapa: abaMapa, ameacas: abaAmeacas
        })[e.aba](e, e.dom.painel, mudouAba);
     }
   }
@@ -1287,8 +1293,12 @@
 
   function desenharAbas(e) {
     var abas = [["visao", "Visão geral"], ["achados", "Achados", e.findings.length],
-      ["arquivos", e.mode === "review" ? "Arquivos" : "Hosts"], ["tempo", "Linha do tempo"],
-      ["assistente", "Assistente"], ["atividade", "Atividade"], ["relatorio", "Relatório"]];
+      ["arquivos", e.mode === "review" ? "Arquivos" : "Hosts"]];
+    if (e.mode === "review") {
+      abas.push(["mapa", "Mapa e cobertura"], ["ameacas", "Modelo de ameaças"]);
+    }
+    abas.push(["tempo", "Linha do tempo"], ["assistente", "Assistente"],
+              ["atividade", "Atividade"], ["relatorio", "Relatório"]);
     var caixa = limpar(e.dom.abas);
     abas.forEach(function (a) {
       var b = h("button", { type: "button", role: "tab",
@@ -2153,15 +2163,235 @@
     return pre;
   }
 
+  function blocoValidacao(f) {
+    var ol = h("ol", { class: "validacao" });
+    var fontes = (f.sources || []).filter(function (x) { return x !== "segunda leitura"; });
+    ol.appendChild(h("li", null, h("b", null, "Encontrado por "),
+      fontes.length ? fontes.join(", ") : "verificação automatizada", "."));
+    var c = f.checks || {};
+    if (c.arquivo) {
+      ol.appendChild(h("li", { class: c.trecho ? "" : "atencao" },
+        h("b", null, "Conferência automática: "),
+        c.trecho ? "o arquivo, a linha e o trecho exibido conferem com o código."
+          : "o arquivo e a linha existem, mas o trecho não confere. Vale abrir o arquivo " +
+            "e conferir."));
+    }
+    var v = f.validation || {};
+    var texto;
+    if (v.by === "segunda leitura" && v.verdict === "confirmado") {
+      texto = [h("b", null, "Segunda leitura: "), "uma leitura independente tentou " +
+        "derrubar o achado e não conseguiu. " + (v.reason || "")];
+    } else if (v.by === "segunda leitura" && v.verdict === "precisa_validar") {
+      texto = [h("b", null, "Segunda leitura: "), "não foi possível confirmar só com o " +
+        "código lido. " + (v.reason || "") + (v.pending ? " Falta conferir: " + v.pending : "")];
+    } else if (v.verdict === "nao_contestado") {
+      texto = [h("b", null, "Segunda leitura: "), "não pôde ser feita para este achado."];
+    } else if (ehDependencia(f)) {
+      texto = [h("b", null, "Base pública: "), "a versão usada consta em aviso publicado; " +
+        "não depende de leitura do código."];
+    } else if (confirmado(f)) {
+      texto = [h("b", null, "Regra de precisão alta: "), "o padrão encontrado caracteriza a " +
+        "falha por si só."];
+    } else {
+      texto = [h("b", null, "Segunda leitura: "), S.saude && S.saude.ai && S.saude.ai.configured
+        ? "não realizada nesta auditoria." : "disponível com IA conectada (aba Configurações)."];
+    }
+    var li = h("li", { class: v.verdict === "precisa_validar" ? "atencao" : "" });
+    acrescentar(li, texto);
+    ol.appendChild(li);
+    return ol;
+  }
+
+  function dadoExec(e, chave) {
+    return e[chave] || (e.scan && e.scan[chave]) || null;
+  }
+
+  // ---- aba: mapa e cobertura
+
+  function abaMapa(e, caixa) {
+    limpar(caixa);
+    var m = dadoExec(e, "project_map"), cob = dadoExec(e, "coverage");
+    var guias = dadoExec(e, "guides") || [];
+    if (!m) {
+      caixa.appendChild(h("p", { class: "vazio" }, e.terminou
+        ? "Esta auditoria não tem mapa do projeto."
+        : "O mapa do projeto aparece aqui logo depois da identificação da stack."));
+      return;
+    }
+    var r = m.resumo || {};
+    var numeros = h("div", { class: "numeros quatro" });
+    [[r.entradas, "Pontos de entrada"], [r.sem_sinal_de_login, "Sem sinal de login"],
+     [r.componentes, "Componentes sensíveis"], [(m.fronteiras || []).length,
+      "Fronteiras de confiança"]].forEach(function (x) {
+      numeros.appendChild(h("div", { class: x[0] ? "" : "zero" },
+        h("span", { class: "n" }, num(x[0] || 0)), h("span", { class: "l" }, x[1])));
+    });
+    caixa.appendChild(h("p", { class: "sub" }, "Antes de procurar falhas, o OpenKlock " +
+      "mapeia por onde os dados entram, onde ficam login, banco e chamadas a terceiros, e " +
+      "o que foi revisado por qual camada. O mapa sai da leitura dos arquivos; nada é " +
+      "executado."));
+    caixa.appendChild(numeros);
+
+    if ((m.fronteiras || []).length) {
+      var tf = h("tbody");
+      m.fronteiras.forEach(function (fr) {
+        tf.appendChild(h("tr", null, h("td", null, fr.de), h("td", null, fr.para),
+          h("td", { class: "pequeno sub" }, fr.por)));
+      });
+      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Fronteiras de confiança"),
+        h("p", { class: "sub pequeno" }, "Onde um lado precisa desconfiar do outro: é nessas " +
+          "passagens que as falhas costumam aparecer."),
+        h("div", { class: "rolavel" }, h("table", { class: "lista" },
+          h("thead", null, h("tr", null, h("th", null, "De"), h("th", null, "Para"),
+            h("th", null, "Por onde"))), tf))));
+    }
+
+    if ((m.entradas || []).length) {
+      var te = h("tbody");
+      var limiteEnt = e.todasEntradas ? 300 : 20;
+      m.entradas.slice(0, limiteEnt).forEach(function (en) {
+        var lido = cob && (cob.unidades || []).some(function (u) {
+          return u.tipo === "entrada" && u.arquivo === en.arquivo && u.leitura === "lido pela IA";
+        });
+        te.appendChild(h("tr", { class: "clicavel", tabindex: "0", onclick: function () {
+            e.filtro = { sev: {}, soConfirmados: false, busca: "", arquivo: en.arquivo };
+            e.aba = "achados"; marcar("abas", "achados"); } },
+          h("td", { class: "mono" }, en.metodo + " " + en.caminho),
+          h("td", { class: "mono pequeno sub" }, en.arquivo + ":" + en.linha),
+          h("td", { class: "pequeno " + (en.protecao === "nenhum sinal de login" ? "alerta" : "sub") },
+            en.protecao),
+          h("td", { class: "pequeno " + (lido ? "sub" : "fraco") },
+            lido ? "lido pela IA" : "regras e ferramentas")));
+      });
+      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Pontos de entrada (" +
+          num(m.entradas.length) + ")"),
+        h("p", { class: "sub pequeno" }, "A coluna de proteção é um indício de leitura: " +
+          "um middleware de login citado na rota, por exemplo. Clique para ver os achados " +
+          "do arquivo."),
+        h("div", { class: "rolavel" }, h("table", { class: "lista" },
+          h("thead", null, h("tr", null, h("th", null, "Entrada"), h("th", null, "Local"),
+            h("th", null, "Proteção"), h("th", null, "Análise"))), te)),
+        m.entradas.length > 20 ? h("button", { class: "link", type: "button",
+          onclick: function () { e.todasEntradas = !e.todasEntradas; marcar("mapa"); } },
+          e.todasEntradas ? "Mostrar só as primeiras" : "Mostrar todas (" +
+            num(m.entradas.length) + ")") : null));
+    }
+
+    if ((m.componentes || []).length) {
+      var tc = h("tbody");
+      m.componentes.forEach(function (c) {
+        tc.appendChild(h("tr", null, h("td", null, c.nome),
+          h("td", { class: "pequeno sub" }, plural(c.total, "arquivo", "arquivos") +
+            (c.no_navegador ? ", " + c.no_navegador + " no navegador" : "")),
+          h("td", { class: "mono pequeno fraco" }, c.arquivos.slice(0, 3).join(", ") +
+            (c.total > 3 ? " e outros" : ""))));
+      });
+      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Componentes sensíveis"),
+        h("table", { class: "lista" }, tc)));
+    }
+
+    if (cob) {
+      var tcam = h("tbody");
+      (cob.camadas || []).forEach(function (c) {
+        tcam.appendChild(h("tr", null, h("td", null, c.camada),
+          h("td", { class: "pequeno " + (c.rodou ? "sub" : "fraco") },
+            c.rodou ? "executada" : "não executada"),
+          h("td", { class: "pequeno sub" }, c.arquivos === null || c.arquivos === undefined
+            ? "" : plural(c.arquivos, "arquivo", "arquivos"))));
+      });
+      var bloco = h("div", { class: "bloco" }, h("h3", null, "Cobertura da auditoria"),
+        h("p", { class: "sub pequeno" }, num(cob.analisados) + " arquivos analisados, " +
+          num(cob.arquivos_codigo) + " de código, " + num(cob.lidos_ia) +
+          " lidos por inteiro pela IA" + (cob.fora ? "; " + num(cob.fora) +
+          " fora (binários, grandes ou ignorados)" : "") + "."),
+        h("table", { class: "lista" }, tcam));
+      if ((cob.lacunas || []).length) {
+        var ul = h("ul", { class: "lacunas" });
+        cob.lacunas.forEach(function (l) { ul.appendChild(h("li", null, l)); });
+        bloco.appendChild(h("h4", null, "O que ficou de fora ou merece atenção"));
+        bloco.appendChild(ul);
+      }
+      caixa.appendChild(bloco);
+    }
+
+    if (guias.length) {
+      var lg = h("div", { class: "guias" });
+      guias.forEach(function (g) {
+        var ulg = h("ul");
+        g.pontos.forEach(function (p) { ulg.appendChild(h("li", null, p)); });
+        lg.appendChild(h("details", null, h("summary", null, g.titulo + " (" + g.itens +
+          " pontos)"), ulg));
+      });
+      caixa.appendChild(h("div", { class: "bloco" }, h("h3", null, "Guias aplicados à stack"),
+        h("p", { class: "sub pequeno" }, "Com IA conectada, a leitura e a segunda leitura " +
+          "consideram estes pontos, além do catálogo das 14 categorias."), lg));
+    }
+  }
+
+  // ---- aba: modelo de ameaças
+
+  function abaAmeacas(e, caixa) {
+    limpar(caixa);
+    var t = dadoExec(e, "threat_model");
+    if (!t) {
+      caixa.appendChild(h("p", { class: "vazio" }, e.terminou
+        ? "Esta auditoria não tem modelo de ameaças."
+        : "O rascunho do modelo de ameaças aparece aqui no fim da auditoria."));
+      return;
+    }
+    caixa.appendChild(h("p", { class: "sub" }, "Rascunho no formato STRIDE, montado a partir " +
+      "do mapa do projeto e dos achados desta auditoria. É um ponto de partida para a " +
+      "equipe revisar e completar, útil também como evidência em ISO 27001 e em " +
+      "questionários de segurança de clientes."));
+    if (e.terminou && e.status === "done" && !ESTATICO) {
+      caixa.appendChild(h("p", null, h("a", { class: "botao sec menor",
+        href: "/api/scan/" + e.id + "/report?format=ameacas" }, "Baixar em Markdown")));
+    }
+    caixa.appendChild(h("div", { class: "cartoes duas-col" },
+      cartao("Ativos", null, listaSimples(t.ativos)),
+      cartao("Atores", null, listaSimples(t.atores))));
+    var lista = h("div", { class: "ameacas" });
+    (t.ameacas || []).forEach(function (a) {
+      var classe = a.situacao === "falha encontrada" ? "falha"
+        : (a.situacao === "indício a revisar" ? "indicio" : "");
+      var achados = h("span");
+      (a.achados || []).forEach(function (vid, i) {
+        if (i) achados.appendChild(document.createTextNode(", "));
+        var f = e.findings.filter(function (x) { return x.vid === vid; })[0];
+        achados.appendChild(f ? h("button", { class: "link", type: "button",
+          onclick: function () { abrirAchado(e, f.id); } }, vid) : document.createTextNode(vid));
+      });
+      lista.appendChild(h("section", { class: "ameaca " + classe },
+        h("p", { class: "tipo" }, a.tipo),
+        h("h4", null, a.ameaca),
+        h("dl", { class: "ficha" },
+          h("div", null, h("dt", null, "Onde"), h("dd", null, a.onde)),
+          h("div", null, h("dt", null, "Situação"), h("dd", null, a.situacao,
+            (a.achados || []).length ? h("span", null, ": ", achados) : null)),
+          h("div", null, h("dt", null, "O que conferir"), h("dd", null, a.verificar)))));
+    });
+    caixa.appendChild(lista);
+  }
+
+  function listaSimples(itens) {
+    var ul = h("ul", { class: "simples" });
+    (itens || []).forEach(function (x) { ul.appendChild(h("li", null, x)); });
+    return ul;
+  }
+
   function detalheAchado(e, f) {
     var d = h("div", { class: "detalhe" });
+    var val = f.validation || {};
     if (f.kind === "review" && !confirmado(f)) {
       d.appendChild(h("p", { class: "aviso-indicio" },
         h("b", null, "Indício a revisar. "),
-        "Este trecho corresponde a um padrão de falha, mas ainda não foi confirmado pela " +
-        "leitura do código. A gravidade indicada é a que a falha teria se for confirmada. " +
-        (S.saude && S.saude.ai && S.saude.ai.configured ? ""
-          : "Com IA conectada, o OpenKlock lê o arquivo e confirma ou descarta o indício.")));
+        val.verdict === "precisa_validar"
+          ? "A validação não conseguiu confirmar este achado só com o código lido. " +
+            (val.pending ? "Falta conferir: " + val.pending : "")
+          : "Este trecho corresponde a um padrão de falha, mas ainda não foi confirmado " +
+            "pela leitura do código. A gravidade indicada é a que a falha teria se for " +
+            "confirmada. " + (S.saude && S.saude.ai && S.saude.ai.configured ? ""
+              : "Com IA conectada, o OpenKlock lê o arquivo e confirma ou descarta o indício.")));
     }
     var ficha = h("dl", { class: "ficha" });
     function par(dt, dd) {
@@ -2183,6 +2413,8 @@
     d.appendChild(ficha);
 
     if (f.description) acrescentar(d, [h("h4", null, "Descrição"), h("p", null, f.description)]);
+    if (f.kind === "review") acrescentar(d, [h("h4", null, "Como este achado foi validado"),
+                                             blocoValidacao(f)]);
     if (f.evidence) {
       d.appendChild(h("h4", null, f.kind === "review"
         ? (f.evidence_label || "Trecho de código") : "Evidência"));
@@ -2192,7 +2424,12 @@
     }
     if ((f.locations || []).length) {
       var ul = h("ul");
-      f.locations.forEach(function (l) { ul.appendChild(h("li", { class: "mono" }, l)); });
+      f.locations.slice(0, 30).forEach(function (l) {
+        ul.appendChild(h("li", { class: "mono" }, l)); });
+      if (f.locations.length > 30) {
+        ul.appendChild(h("li", { class: "fraco" }, "e mais " + (f.locations.length - 30) +
+          " ocorrências (lista completa no findings.json)"));
+      }
       acrescentar(d, [h("h4", null, "Demais ocorrências"), ul]);
     }
     if (f.explanation) {
@@ -2445,9 +2682,15 @@
     });
     caixa.appendChild(h("p", { class: "sub" }, "Todos os formatos saem do mesmo conteúdo, " +
       "na ordem de seções de um relatório profissional de teste de intrusão."));
+    var scan = e.scan || {};
+    if (scan.threat_model && (scan.threat_model.ameacas || []).length && !ESTATICO) {
+      ul.appendChild(h("li", null, h("b", null, "Modelo de ameaças"),
+        h("span", null, "Rascunho STRIDE em Markdown, para revisar com a equipe."),
+        h("a", { class: "link", href: "/api/scan/" + e.id + "/report?format=ameacas" },
+          "Baixar")));
+    }
     caixa.appendChild(ul);
 
-    var scan = e.scan || {};
     if ((scan.attack_chain || []).length) {
       var cadeia = h("ol", { class: "linhas" });
       scan.attack_chain.forEach(function (c) {
@@ -2473,9 +2716,10 @@
           h("td", { class: "pequeno sub" }, x.motivo)));
       });
       caixa.appendChild(h("div", { class: "bloco" },
-        h("h3", null, "Indícios descartados na triagem (" + scan.discarded.length + ")"),
-        h("p", { class: "sub pequeno" }, "O que a busca por padrões apontou e a leitura do " +
-          "código não confirmou."), h("table", { class: "lista" }, td)));
+        h("h3", null, "Descartados na validação (" + scan.discarded.length + ")"),
+        h("p", { class: "sub pequeno" }, "O que foi apontado e não resistiu à leitura do " +
+          "código, à conferência automática ou à segunda leitura."),
+        h("table", { class: "lista" }, td)));
     }
   }
 

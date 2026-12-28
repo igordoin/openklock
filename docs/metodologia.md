@@ -46,6 +46,26 @@ No OpenKlock: `backend/review/workspace.py` obtém o código (clone, pasta, arqu
 `backend/review/stack.py` identifica linguagens, frameworks, BaaS, plataforma, recursos de
 IA, autenticação, dados, pagamentos e deploy.
 
+#### Mapa do projeto e guias da stack
+
+Antes de procurar falhas, monta-se o mapa do projeto, só pela leitura dos arquivos:
+
+- **pontos de entrada**: rotas (Express, Fastify, Next.js, SvelteKit, Flask, FastAPI,
+  Django, Laravel, Rails, Spring, Go, ASP.NET), ações de servidor, funções de borda do
+  Supabase, funções do Firebase e scripts PHP que leem dados da requisição; para cada um,
+  um indício de proteção (login citado na rota, pública por natureza ou nenhum sinal);
+- **componentes sensíveis**: banco, login e sessão, arquivos, chamadas externas,
+  pagamentos, IA, e-mail e área administrativa;
+- **fronteiras de confiança**: navegador para servidor, navegador direto para o BaaS,
+  servidor para banco, servidor para terceiros, webhooks e usuário para modelo de IA.
+
+O mapa orienta a IA, dá a cobertura do relatório e alimenta o modelo de ameaças. Com a
+stack identificada, escolhem-se os guias de revisão por tecnologia, que entram no contexto
+da IA junto com o catálogo.
+
+No OpenKlock: `backend/review/mapa.py` e `backend/review/guias.py`, com os guias em
+`backend/review/guias/`.
+
 ### Fase 1. Revisão automatizada
 
 O motor revisa o diff ou o repositório e devolve comentários por linha. Os comandos, para
@@ -130,7 +150,7 @@ A mesma fase roda duas ferramentas abertas de análise estática, quando instala
 Docker traz as duas):
 
 - **Opengrep** (LGPL 2.1), com o pacote de regras próprio do OpenKlock em
-  `backend/review/regras/`: 36 regras para Python, JavaScript, TypeScript, PHP, Java, Go,
+  `backend/review/regras/`: 44 regras para Python, JavaScript, TypeScript, PHP, Java, Go,
   C# e Ruby (SQL montado por concatenação, comando de sistema com dado variável,
   desserialização insegura, eval, SSTI, JWT sem verificação, TLS desligado, cookies sem
   proteção, CORS curinga, hash fraco de senha). O Semgrep Community Edition serve de
@@ -149,6 +169,31 @@ severidade, CVSS, CWE e OWASP. O resultado é o `findings.json`.
 No OpenKlock: `backend/review/triage.py` e `backend/normalizer.py`. Ocorrências da mesma
 falha são reunidas em um achado, com os demais pontos listados na evidência. Um achado
 apontado pelo motor e pela busca por padrões na mesma linha vira um só.
+
+#### Conferência automática, sem IA
+
+Cada achado é conferido contra o código real: o arquivo existe, a linha existe e tem
+código, o trecho exibido é igual ao do arquivo e, em dependências, o pacote aparece no
+manifesto. O que não passa sai da lista e fica registrado; trecho que não confere volta a
+ser indício. No OpenKlock: `backend/review/conferencia.py`.
+
+#### Segunda leitura que contesta cada achado
+
+Quem confere um achado não é quem o encontrou. Com IA conectada, cada achado produzido ou
+confirmado por IA e cada indício ainda sem confirmação vai para uma leitura separada, com
+outro prompt e sem acesso ao raciocínio da primeira, que tenta derrubá-lo: segue o dado de
+novo, procura a proteção e verifica o contexto. Veredictos: confirmado, precisa validar
+(com o fato pendente) ou descartado (com o motivo). Ficam de fora as fontes já
+determinísticas (dependências com aviso publicado, configurações do Trivy e segredos de
+precisão alta). O limite por execução é `OPENKLOCK_CONTEST_MAX` (padrão 40), aplicado aos
+achados de maior risco. No OpenKlock: `backend/review/contestacao.py`.
+
+#### Modelo de ameaças
+
+A partir do mapa, da stack e dos achados, monta-se o rascunho do modelo de ameaças no
+formato STRIDE, com ativos, atores, fronteiras e, para cada ameaça, onde pode acontecer,
+os achados ligados e o que conferir. Sai na tela, em Markdown e como apêndice do relatório.
+No OpenKlock: `backend/review/ameacas.py`.
 
 ### Fase 5. Relatório
 
@@ -419,6 +464,20 @@ Esse modo não é usado pelo OpenKlock, que faz a seleção de arquivos por cont
 O motor roda em GitHub Actions, GitLab CI e Gerrit, e o OpenKlock tem uma linha de comando
 com código de saída próprio para bloquear um pipeline. Os dois caminhos estão em
 [ci.md](ci.md).
+
+## Desempenho
+
+A comparação de desempenho fica em `docs/desempenho.md` e é gerada por
+`scripts/benchmark.py`, a partir dos casos rotulados em `benchmark/casos` (gabarito em
+`benchmark/gabarito.json`) e das falhas documentadas de aplicações vulneráveis de propósito
+(`benchmark/apps.json`).
+
+## Referências
+
+As camadas de mapa, cobertura, contestação independente e conferência dos registros se
+inspiram na security-audit-skill da Cloudflare (licença MIT). Os guias por tecnologia e o
+modelo de ameaças se inspiram no trabalho aberto do time de Product Security da Red Hat.
+Nenhum texto desses projetos foi copiado; a metodologia do OpenKlock é escrita em português.
 
 ## Notas
 

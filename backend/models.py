@@ -107,6 +107,13 @@ class Finding(BaseModel):
 
     confidence: Confidence = Confidence.REVIEW
     sources: list[str] = Field(default_factory=list)  # ferramentas/camadas que apontaram
+    # Camadas de validação (auditoria de código):
+    #   checks: conferência automática, sem IA {"arquivo": bool, "linha": bool, "trecho": bool}
+    #   validation: segunda leitura que tenta derrubar o achado
+    #     {"verdict": "confirmado" | "precisa_validar" | "nao_contestado",
+    #      "reason": "...", "pending": "fato que falta verificar"}
+    checks: dict = Field(default_factory=dict)
+    validation: dict = Field(default_factory=dict)
 
     # Enriquecimento (preenchido depois, em enrichment.py).
     epss: Optional[float] = None       # 0..1, probabilidade de exploração
@@ -168,6 +175,12 @@ class Scan(BaseModel):
     tools_used: list[str] = Field(default_factory=list)      # camadas e ferramentas que rodaram
     # Comparação com a auditoria anterior do mesmo projeto (ver comparison.py).
     comparison: dict = Field(default_factory=dict)
+    # Mapa do projeto e cobertura (ver review/mapa.py), guias por tecnologia aplicados
+    # (review/guias.py) e rascunho do modelo de ameaças (review/ameacas.py).
+    project_map: dict = Field(default_factory=dict)
+    coverage: dict = Field(default_factory=dict)
+    guides: list[dict] = Field(default_factory=list)
+    threat_model: dict = Field(default_factory=dict)
 
 
 # ---- Eventos enviados pelo WebSocket ----
@@ -217,6 +230,11 @@ def ev_finding(finding: Finding) -> dict:
 def ev_replace(findings: list[Finding]) -> dict:
     """Substitui a lista de achados pela versão final (deduplicada e numerada)."""
     return {"type": "replace", "findings": [f.model_dump() for f in findings]}
+
+
+def ev_extra(chave: str, valor) -> dict:
+    """Dado complementar da auditoria (mapa do projeto, guias, cobertura, ameaças)."""
+    return {"type": "extra", "key": chave, "value": valor}
 
 
 def ev_usage(usage: dict) -> dict:

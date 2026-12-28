@@ -1,0 +1,45 @@
+{
+  "descricao": "Aplicações vulneráveis de propósito, mantidas pela comunidade para treinamento. Cada uma tem falhas documentadas pelos próprios mantenedores; a lista abaixo registra algumas delas, com o arquivo e a linha conferidos no commit indicado. Uma falha conta como encontrada quando algum achado aponta o arquivo dentro de 3 linhas, em uma das categorias aceitas.",
+  "tolerancia_linhas": 3,
+  "apps": [
+    {
+      "nome": "OWASP Juice Shop",
+      "repositorio": "https://github.com/juice-shop/juice-shop",
+      "commit": "2ce4a9b",
+      "falhas": [
+        {"arquivo": "routes/login.ts", "linha": 34, "categorias": [4], "falha": "SQL injection no login"},
+        {"arquivo": "routes/search.ts", "linha": 23, "categorias": [4], "falha": "SQL injection na busca de produtos"},
+        {"arquivo": "lib/insecurity.ts", "linha": 21, "categorias": [1], "falha": "Chave privada RSA no código"},
+        {"arquivo": "routes/profileImageUrlUpload.ts", "linha": 24, "categorias": [7], "falha": "SSRF no envio de imagem por URL"},
+        {"arquivo": "routes/b2bOrder.ts", "linha": 23, "categorias": [4], "falha": "Execução de código no pedido B2B"},
+        {"arquivo": "routes/redirect.ts", "linha": 18, "categorias": [7], "falha": "Redirecionamento aberto"},
+        {"arquivo": "frontend/src/app/search-result/search-result.component.ts", "linha": 146, "categorias": [5], "falha": "XSS na busca (sanitização desligada)"}
+      ]
+    },
+    {
+      "nome": "OWASP NodeGoat",
+      "repositorio": "https://github.com/OWASP/NodeGoat",
+      "commit": "c5cb68a",
+      "falhas": [
+        {"arquivo": "app/routes/contributions.js", "linha": 32, "categorias": [4], "falha": "eval com dado da requisição (injeção no servidor)"},
+        {"arquivo": "app/data/allocations-dao.js", "linha": 78, "categorias": [4], "falha": "NoSQL injection com $where"},
+        {"arquivo": "app/routes/index.js", "linha": 72, "categorias": [7], "falha": "Redirecionamento aberto"},
+        {"arquivo": "app/routes/research.js", "linha": 16, "categorias": [7], "falha": "SSRF na pesquisa de ações"},
+        {"arquivo": "server.js", "linha": 137, "categorias": [5], "falha": "Escape automático de templates desligado"}
+      ]
+    },
+    {
+      "nome": "DVWA",
+      "repositorio": "https://github.com/digininja/DVWA",
+      "commit": "5c41a21",
+      "falhas": [
+        {"arquivo": "vulnerabilities/sqli/source/low.php", "linha": 10, "categorias": [4], "falha": "SQL injection"},
+        {"arquivo": "vulnerabilities/exec/source/low.php", "linha": 10, "categorias": [4], "falha": "Injeção de comando"},
+        {"arquivo": "vulnerabilities/xss_r/source/low.php", "linha": 8, "categorias": [5], "falha": "XSS refletido"},
+        {"arquivo": "vulnerabilities/fi/index.php", "linha": 36, "categorias": [4, 8], "falha": "Inclusão de arquivo"},
+        {"arquivo": "vulnerabilities/upload/source/low.php", "linha": 9, "categorias": [8], "falha": "Upload sem validação"},
+        {"arquivo": "vulnerabilities/open_redirect/source/low.php", "linha": 4, "categorias": [7], "falha": "Redirecionamento aberto"}
+      ]
+    }
+  ]
+}
