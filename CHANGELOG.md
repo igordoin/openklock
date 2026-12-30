@@ -2,6 +2,26 @@
 
 O que mudou em cada versão do OpenKlock.
 
+## 1.4.0
+
+### Bibliotecas
+
+- **Bun:** leitura do `bun.lock`, com as bibliotecas indiretas e sem as que são só de
+  desenvolvimento.
+- **Java e Kotlin:** `pom.xml` (com propriedades e versões herdadas das pastas acima),
+  `gradle.lockfile`, `build.gradle`, `build.gradle.kts` e `libs.versions.toml`.
+- **.NET:** `packages.lock.json`, `.csproj`, `.fsproj`, `.vbproj`, `packages.config` e versões
+  centralizadas em `Directory.Packages.props`.
+- **Dart e Flutter:** `pubspec.lock`.
+- O relatório informa, nas limitações, quando as bibliotecas indiretas ficaram de fora ou
+  quando alguma versão não pôde ser identificada.
+
+### Correções
+
+- Projeto com `bun.lockb`, o formato binário antigo do Bun, era apontado como sem lockfile.
+  Agora a auditoria avisa que o arquivo não pôde ser lido e mostra o comando para gerar o
+  `bun.lock`.
+
 ## 1.3.0
 
 ### Interface nova

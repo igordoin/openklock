@@ -117,10 +117,13 @@ def detect(files: list[SourceFile]) -> dict:
         base = f.name
         if base in ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock",
                     "pnpm-lock.yaml", "bun.lock", "bun.lockb", "poetry.lock", "uv.lock",
-                    "Pipfile.lock", "composer.lock", "Gemfile.lock", "Cargo.lock", "go.sum"):
+                    "Pipfile.lock", "composer.lock", "Gemfile.lock", "Cargo.lock", "go.sum",
+                    "gradle.lockfile", "packages.lock.json", "pubspec.lock"):
             _add(stack, "lockfiles", f.path)
         if base in ("package.json", "requirements.txt", "pyproject.toml", "Pipfile",
-                    "composer.json", "Gemfile", "go.mod", "Cargo.toml"):
+                    "composer.json", "Gemfile", "go.mod", "Cargo.toml", "pom.xml",
+                    "build.gradle", "build.gradle.kts", "packages.config", "pubspec.yaml") \
+                or f.ext in (".csproj", ".fsproj", ".vbproj"):
             _add(stack, "manifestos", f.path)
 
     principais = sorted(cont.items(), key=lambda kv: kv[1], reverse=True)

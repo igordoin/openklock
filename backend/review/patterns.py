@@ -581,7 +581,8 @@ def scan_project(files: list[SourceFile], stack: dict, co: Checkout,
     for f in files:
         if f.name in ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
                       "uv.lock", "Pipfile.lock", "composer.lock", "Cargo.lock", "go.sum",
-                      "Gemfile.lock", "bun.lock"):
+                      "Gemfile.lock", "bun.lock", "bun.lockb", "gradle.lockfile",
+                      "packages.lock.json", "pubspec.lock"):
             continue
         text = read_text(f)
         if text is None:

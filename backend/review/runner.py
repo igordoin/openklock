@@ -364,9 +364,23 @@ async def run_review(scan: Scan, emit, options: dict | None = None) -> None:
             await log("nenhum lockfile ou manifesto com versões fixas", "info",
                       "dependencias")
         if dstats.get("declared"):
-            scan.limitations.append("Projeto sem lockfile: as versões das dependências "
-                                    "foram lidas do manifesto e podem não ser as "
-                                    "instaladas.")
+            scan.limitations.append("Sem arquivo de versões travadas que possa ser lido: "
+                                    "parte das versões das dependências veio do manifesto "
+                                    "e pode não ser a instalada.")
+        if dstats.get("bun_binary"):
+            scan.limitations.append("O bun.lockb é um arquivo binário e não foi lido, por "
+                                    "isso as bibliotecas indiretas ficaram de fora. Para "
+                                    "incluí-las, gere o bun.lock com: bun install "
+                                    "--save-text-lockfile --frozen-lockfile "
+                                    "--lockfile-only")
+        if dstats.get("direct_only"):
+            scan.limitations.append("Em Java e .NET sem arquivo de versões travadas, foram "
+                                    "avaliadas as bibliotecas declaradas pelo projeto. As "
+                                    "indiretas ficaram de fora.")
+        if dstats.get("no_version"):
+            scan.limitations.append(f"{dstats['no_version']} biblioteca(s) sem versão "
+                                    "identificada nos arquivos do projeto não foram "
+                                    "avaliadas.")
         await passos.done(ETAPA_DEPS, len(dep_hits), "pacotes vulneráveis")
 
         # ---- Fase 3: análise semântica (Opengrep) e infraestrutura (Trivy) ------

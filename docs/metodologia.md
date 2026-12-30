@@ -136,8 +136,9 @@ e conferem-se as versões nos lockfiles.
 
 No OpenKlock: `backend/review/secrets.py` usa o gitleaks ou o trufflehog quando instalados
 e a busca interna como reserva. `backend/review/deps.py` lê os lockfiles de npm, yarn,
-pnpm, pip, poetry, uv, Pipenv, Cargo, Composer, Bundler e Go, consulta a base OSV e usa o
-`npm audit` como reserva. Com a opção de histórico, os segredos são procurados também nos
+pnpm, Bun, pip, poetry, uv, Pipenv, Cargo, Composer, Bundler, Go, Maven, Gradle, NuGet e Dart,
+consulta a base OSV e usa o `npm audit` como reserva. Em Java e .NET sem arquivo de versões
+travadas, só as bibliotecas declaradas pelo projeto são avaliadas, e o relatório registra isso. Com a opção de histórico, os segredos são procurados também nos
 commits antigos.
 
 A consulta às dependências é feita no momento de cada auditoria, direto na base OSV, que

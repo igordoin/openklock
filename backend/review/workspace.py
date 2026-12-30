@@ -56,10 +56,11 @@ BINARY_EXT = {
     ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp3", ".mp4", ".mov", ".avi", ".webm",
     ".wav", ".ogg", ".flac", ".exe", ".dll", ".so", ".dylib", ".bin", ".dat", ".class",
     ".pyc", ".pyo", ".o", ".a", ".wasm", ".psd", ".ai", ".sketch", ".fig", ".db",
-    ".sqlite", ".sqlite3", ".lockb", ".icns", ".cur", ".glb", ".gltf", ".map",
+    ".sqlite", ".sqlite3", ".icns", ".cur", ".glb", ".gltf", ".map",
 }
 LOCKFILES = {
     "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock",
+    "bun.lockb", "gradle.lockfile", "packages.lock.json", "pubspec.lock",
     "poetry.lock", "uv.lock", "Pipfile.lock", "composer.lock", "Gemfile.lock",
     "Cargo.lock", "go.sum",
 }

@@ -96,7 +96,10 @@ def conferir(achados: list[Finding], arquivos: dict[str, SourceFile]
             trecho_ok, motivo = False, "a linha indicada é um comentário, não código"
         if trecho_ok and f.category == 10:
             m = _PACOTE.search(f.description or "")
-            if m and m.group(1).lower() not in "\n".join(linhas).lower():
+            # No Maven o nome é "grupo:artefato", e o pom.xml traz as partes separadas.
+            texto = "\n".join(linhas).lower()
+            if m and m.group(1).lower() not in texto and not (
+                    ":" in m.group(1) and all(p in texto for p in m.group(1).lower().split(":"))):
                 trecho_ok, motivo = False, "o pacote citado não aparece no arquivo"
         if not trecho_ok and not motivo:
             motivo = "o trecho exibido não corresponde ao arquivo"

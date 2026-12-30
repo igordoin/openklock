@@ -176,7 +176,9 @@ numbers (CVSS, OWASP Top 10, CWE, files) are one click below.
 Findings are read side by side: list on the left, detail on the right, with the excerpt, what
 happens, how to fix it, impact, a note for beginners and how it was validated. **Já corrigi**
 (already fixed) and **Alarme falso** (false alarm) update the plan and the report, and both can
-be undone. Vulnerable libraries have their own table, with a single prompt to update them all.
+be undone. Vulnerable libraries have their own table, with a single prompt to update them all. Supported
+ecosystems: npm, yarn, pnpm and Bun, Python, PHP, Ruby, Go, Rust, Java and Kotlin (Maven and
+Gradle), .NET and Dart.
 
 <img src="docs/img/bibliotecas.png" alt="Libraries table with current version, target version, severity and number of advisories" width="100%">
 

@@ -209,7 +209,8 @@ lugar. O que ainda é indício aparece separado do que foi confirmado.
   auditorias do projeto. As duas marcações podem ser desfeitas.
 
 Bibliotecas com vulnerabilidade publicada ficam em uma tabela própria, com a versão para onde
-ir e um prompt único para atualizar todas.
+ir e um prompt único para atualizar todas. São lidos os arquivos de npm, yarn, pnpm e Bun,
+Python, PHP, Ruby, Go, Rust, Java e Kotlin (Maven e Gradle), .NET e Dart.
 
 <img src="docs/img/bibliotecas.png" alt="Tabela de bibliotecas com versão atual, versão corrigida, gravidade e quantidade de falhas" width="100%">
 

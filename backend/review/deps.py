@@ -3,7 +3,7 @@
 Lê os lockfiles e manifestos do projeto, monta a lista de pacotes com versão e consulta a
 base pública de vulnerabilidades OSV (a mesma usada pelo osv-scanner). Se a base não puder
 ser alcançada e houver npm instalado, usa o `npm audit` como alternativa para o
-ecossistema npm.
+ecossistema npm. Os formatos do Bun, do Java, do .NET e do Dart ficam em `leitores.py`.
 
 Cuidados:
   - nada do projeto é instalado nem executado. O `npm audit` roda em uma pasta temporária
@@ -28,7 +28,7 @@ from pathlib import Path
 import httpx
 
 from .. import cvss
-from . import catalog
+from . import catalog, leitores
 from .patterns import Hit
 from .workspace import SourceFile, read_text
 
@@ -42,7 +42,8 @@ MAX_FINDINGS = 25
 class Dep:
     name: str
     version: str
-    ecosystem: str        # npm | PyPI | Packagist | RubyGems | Go | crates.io
+    ecosystem: str        # npm | PyPI | Packagist | RubyGems | Go | crates.io | Maven |
+                          # NuGet | Pub
     file: str
     dev: bool = False
     declared: bool = False    # versão mínima declarada no manifesto (sem lockfile)
@@ -178,6 +179,12 @@ def _package_json(path: str, text: str) -> list[Dep]:
     return deps
 
 
+def _extra(leitor, eco: str):
+    """Adapta um leitor de `leitores.py`, que não conhece o caminho nem o ecossistema."""
+    return lambda path, text: [Dep(p.nome, p.versao, eco, path, dev=p.dev,
+                                   declared=not p.exato) for p in leitor(text)]
+
+
 _LEITORES = {
     "package-lock.json": _npm_lock, "npm-shrinkwrap.json": _npm_lock,
     "yarn.lock": _yarn_lock, "pnpm-lock.yaml": _pnpm_lock,
@@ -186,8 +193,36 @@ _LEITORES = {
     "poetry.lock": lambda p, t: _toml_lock(p, t, "PyPI"),
     "uv.lock": lambda p, t: _toml_lock(p, t, "PyPI"),
     "Cargo.lock": lambda p, t: _toml_lock(p, t, "crates.io"),
+    "bun.lock": _extra(leitores.bun_lock, "npm"),
+    "gradle.lockfile": _extra(leitores.gradle_lock, "Maven"),
+    "build.gradle": _extra(leitores.gradle_build, "Maven"),
+    "build.gradle.kts": _extra(leitores.gradle_build, "Maven"),
+    "libs.versions.toml": _extra(leitores.catalogo_gradle, "Maven"),
+    "packages.lock.json": _extra(leitores.nuget_lock, "NuGet"),
+    "packages.config": _extra(leitores.packages_config, "NuGet"),
+    "pubspec.lock": _extra(leitores.pubspec_lock, "Pub"),
 }
-_NPM_LOCKS = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
+_NPM_LOCKS = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
+              "bun.lock")
+_PROJETO_NET = (".csproj", ".fsproj", ".vbproj")
+_CENTRAIS_NET = ("Directory.Build.props", "Directory.Packages.props")
+# Manifesto que só é lido quando a pasta não tem o arquivo de versões travadas.
+_COBERTO_POR = {"build.gradle": "gradle.lockfile", "build.gradle.kts": "gradle.lockfile"}
+
+
+def _acima(por_caminho: dict[str, SourceFile], pasta: str, nomes: tuple[str, ...],
+           incluir_propria: bool) -> list[str]:
+    """Texto dos arquivos com esses nomes nas pastas acima, da raiz para baixo."""
+    partes = pasta.split("/") if pasta else []
+    textos = []
+    for n in range(len(partes) + (1 if incluir_propria else 0)):
+        base = "/".join(partes[:n])
+        for nome in nomes:
+            f = por_caminho.get(f"{base}/{nome}" if base else nome)
+            texto = read_text(f) if f else None
+            if texto:
+                textos.append(texto)
+    return textos
 
 
 def collect(files: list[SourceFile]) -> tuple[list[Dep], dict]:
@@ -197,8 +232,12 @@ def collect(files: list[SourceFile]) -> tuple[list[Dep], dict]:
     for f in files:
         pasta = f.path.rsplit("/", 1)[0] if "/" in f.path else ""
         por_pasta.setdefault(pasta, set()).add(f.name)
+    por_caminho = {f.path: f for f in files}
     vistos: dict[tuple, Dep] = {}
-    stats = {"files": [], "dev_skipped": 0, "declared": 0}
+    stats = {"files": [], "dev_skipped": 0, "declared": 0, "no_version": 0,
+             "direct_only": False,
+             "bun_binary": any("bun.lockb" in n and not n & set(_NPM_LOCKS)
+                               for n in por_pasta.values())}
     for f in files:
         leitor = _LEITORES.get(f.name)
         pasta = f.path.rsplit("/", 1)[0] if "/" in f.path else ""
@@ -207,12 +246,27 @@ def collect(files: list[SourceFile]) -> tuple[list[Dep], dict]:
                     or any(n in por_pasta.get("", ()) for n in _NPM_LOCKS):
                 continue
             leitor = _package_json
-        if not leitor or f.path.count("/") > 4:
+        elif _COBERTO_POR.get(f.name) in por_pasta.get(pasta, ()):
+            continue
+        maven = f.name == "pom.xml"
+        net = f.ext in _PROJETO_NET and "packages.lock.json" not in por_pasta.get(pasta, ())
+        if not (leitor or maven or net) or f.path.count("/") > (8 if maven or net else 4):
             continue
         texto = read_text(f)
         if not texto:
             continue
-        achados = leitor(f.path, texto)
+        if maven or net:
+            lidos, faltam = (
+                leitores.pom_xml(texto, _acima(por_caminho, pasta, ("pom.xml",), False))
+                if maven else
+                leitores.projeto_net(texto, _acima(por_caminho, pasta, _CENTRAIS_NET, True)))
+            achados = _extra(lambda _t: lidos, "Maven" if maven else "NuGet")(f.path, texto)
+            stats["no_version"] += faltam
+            stats["direct_only"] = stats["direct_only"] or bool(lidos or faltam)
+        else:
+            achados = leitor(f.path, texto)
+            if achados and (f.name in _COBERTO_POR or f.name == "libs.versions.toml"):
+                stats["direct_only"] = True
         if achados:
             stats["files"].append(f.path)
         for d in achados:
@@ -372,7 +426,9 @@ async def npm_audit(lock: SourceFile, files: list[SourceFile]) -> dict[Dep, list
 # --------------------------------------------------------------------- achados
 
 def _linha_no_arquivo(texto: str, dep: Dep) -> int:
-    for agulha in (f'"node_modules/{dep.name}"', f'"{dep.name}"', f"{dep.name}@",
+    curto = dep.name.rsplit(":", 1)[-1]
+    for agulha in (f'"{dep.name}"' if ":" in dep.name else "\0", f"<artifactId>{curto}</artifactId>", f'Include="{dep.name}"',
+                   f'id="{dep.name}"', f'["{dep.name}@{dep.version}"', f'"node_modules/{dep.name}"', f'"{dep.name}"', f"{dep.name}@",
                    f"/{dep.name}@", f"name = \"{dep.name}\"", dep.name):
         pos = texto.find(agulha)
         if pos != -1:
@@ -410,8 +466,9 @@ def to_hits(vulns: dict[Dep, list[dict]], files: list[SourceFile]) -> list[Hit]:
         if n > 4:
             detalhe += f" Há mais {n - 4} avisos para o mesmo pacote."
         if dep.declared:
-            detalhe += (" A versão considerada é a mínima declarada no manifesto, porque o "
-                        "projeto não tem lockfile; a versão instalada pode ser outra.")
+            detalhe += (" A versão considerada é a declarada no manifesto, porque não há um "
+                        "arquivo de versões travadas que possa ser lido; a versão instalada "
+                        "pode ser outra.")
         corrigidas = [c for a in avisos for c in a["fixed"]]
         if corrigidas:
             alvo = sorted(set(corrigidas), key=_chave_versao)[-1]
